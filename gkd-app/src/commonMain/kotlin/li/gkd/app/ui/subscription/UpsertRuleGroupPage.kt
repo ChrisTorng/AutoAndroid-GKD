@@ -53,11 +53,12 @@ fun UpsertRuleGroupPage(
     }
     val draft by vm.draft.collectAsStateWithLifecycle()
     GkSubscriptionPageContent(vm.uiState, mainVm.navigator::pop) { data ->
-        val text = draft ?: data.initialText
+        val originalText = draft ?: data.initialText
         val missingGroup = vm.isEdit && data.initialGroup == null
         val inputInsets: Modifier = inputInsets()
         val hideGroup = remember(data.initialGroup, vm.appId) { LineHideListEditor.recognize(vm.appId, data.initialGroup) }
         var hideNames by remember(hideGroup) { mutableStateOf(hideGroup?.names?.joinToString("\n").orEmpty()) }
+        val text = if (hideGroup != null) LineHideListEditor.generate(hideGroup.group, LineHideListEditor.names(hideNames)) else originalText
 
         GkEditor(
             EditorSession(

@@ -235,6 +235,7 @@ class PrivateSnapshotActivity : Activity() {
         uploadProgress.progress=0
         uploadProgress.visibility=View.VISIBLE
         refreshPairing()
+        status.setTextColor(muted)
         status.text="Uploading 1 of "+batch.size+"…"
         scope.launch {
             var succeeded=0
@@ -274,11 +275,7 @@ class PrivateSnapshotActivity : Activity() {
                 val message=if(failed==0) "Upload complete: "+succeeded+" of "+batch.size+" snapshots sent." else "Upload finished: "+succeeded+" sent, "+failed+" failed. Failed snapshots remain on this device."
                 reload()
                 status.text=message
-                AlertDialog.Builder(this@PrivateSnapshotActivity)
-                    .setTitle(if(failed==0)"Upload successful" else "Upload incomplete")
-                    .setMessage(message)
-                    .setPositiveButton("OK",null)
-                    .show()
+                status.setTextColor(if(failed==0) (if(dark) Color.rgb(140,220,170) else Color.rgb(26,112,62)) else (if(dark) Color.rgb(255,195,116) else Color.rgb(146,76,10)))
             } finally {
                 busy=false
                 uploading=false
@@ -317,7 +314,7 @@ class PrivateSnapshotActivity : Activity() {
     private fun task(block:()->String) = task(block) { status.text = it }
     private fun task(block:()->String, onSuccess:(String)->Unit){
         if(busy)return
-        busy=true;status.text="Working…";refreshPairing()
+        busy=true;status.setTextColor(muted);status.text="Working…";refreshPairing()
         scope.launch{
             try{onSuccess(withContext(Dispatchers.IO){block()})}
             catch(e:CancellationException){throw e}

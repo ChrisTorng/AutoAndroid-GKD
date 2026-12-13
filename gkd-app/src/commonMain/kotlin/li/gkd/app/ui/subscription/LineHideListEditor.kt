@@ -20,7 +20,7 @@ internal object LineHideListEditor {
         val group = raw as? RawSubscription.RawAppGroup ?: return null
         if (group.name != "Auto-hide selected chat") return null
         // Migrate the original three-step rule, or a previously generated list.
-        val menuRules = group.rules.filter { it.matches?.contains("[text=\"Mark as read\"]") == true }
+        val menuRules = group.rules.filter { rule -> rule.matches?.any { it == "[text=\"Mark as read\"]" || it == "TextView[text=\"Delete\"][visibleToUser=true]" } == true }
         if (menuRules.isEmpty() || group.rules.size != menuRules.size * 3) return null
         val names = menuRules.map { rule ->
             val selector = rule.matches?.firstOrNull() ?: return null
@@ -47,27 +47,34 @@ internal object LineHideListEditor {
                     put("key", key)
                     put("action", "longClick")
                     put("actionCd", 2000)
+                    put("order", 20)
                     put("matches", texts("@[longClickable=true][visibleToUser=true] > TextView[index=1][text=$nameLiteral]"))
                     put("excludeMatches", texts("[text=\"Hide\"]"))
                 },
                 buildJsonObject {
                     put("key", key + 1)
-                    put("preKeys", predecessor(key))
-                    put("action", "click")
+                    // A popup can invalidate the long-press execution before its receipt is committed.
+                    // The exact popup title and structure below identify the selected chat instead.
+                    put("action", "clickNode")
+                    put("order", 10)
+                    put("actionCd", 300)
                     put("matches", texts(
                         "[text=$nameLiteral]",
-                        "[text=\"Mark as read\"]",
-                        "@[clickable=true] > TextView[text=\"Hide\"]",
+                        "TextView[text=\"Delete\"][visibleToUser=true]",
+                        "[childCount=2] > TextView[text=$nameLiteral][index=0]",
+                        "@[clickable=true][visibleToUser=true] > TextView[text=\"Hide\"][index=0]",
                     ))
                 },
                 buildJsonObject {
                     put("key", key + 2)
                     put("preKeys", predecessor(key + 1))
-                    put("action", "click")
+                    put("action", "clickNode")
+                    put("order", 0)
+                    put("actionCd", 300)
                     put("matches", texts(
                         "[text=\"Hiding chats doesn't delete their messages.\"]",
                         "[text=\"Cancel\"]",
-                        "@[clickable=true] > TextView[text=\"Hide\"]",
+                        "@[clickable=true][visibleToUser=true] > TextView[text=\"Hide\"][index=0]",
                     ))
                 },
             )
