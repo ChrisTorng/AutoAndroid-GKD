@@ -2,6 +2,9 @@ package li.gkd.app.ui.subscription
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalTextStyle
@@ -9,9 +12,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,13 +56,15 @@ fun UpsertRuleGroupPage(
         val text = draft ?: data.initialText
         val missingGroup = vm.isEdit && data.initialGroup == null
         val inputInsets: Modifier = inputInsets()
+        val hideGroup = remember(data.initialGroup, vm.appId) { LineHideListEditor.recognize(vm.appId, data.initialGroup) }
+        var hideNames by remember(hideGroup) { mutableStateOf(hideGroup?.names?.joinToString("\n").orEmpty()) }
 
         GkEditor(
             EditorSession(
                 title =
                     stringResource(if (vm.isEdit) Res.string.rule_edit else Res.string.rule_add),
                 hasChanges = { vm.hasTextChanged(text) },
-                saveEnabled = text.isNotBlank() && !missingGroup,
+                saveEnabled = text.isNotBlank() && !missingGroup && (hideGroup == null || LineHideListEditor.names(hideNames).isNotEmpty()),
                 onSave = { vm.saveRule(text) },
             ),
             onSaved = vm::onSaved,
@@ -63,6 +72,25 @@ fun UpsertRuleGroupPage(
             hideIme = host::hideIme,
             actions = vm.editorActions,
         ) { paddingValues ->
+            if (hideGroup != null) {
+                Column(
+                    modifier = Modifier.scaffoldPadding(paddingValues).fillMaxSize().then(inputInsets).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Hidden LINE chats", style = MaterialTheme.typography.titleLarge)
+                    Text("Enter one exact chat name per line. AutoAndroid generates the Hide rules when you save.", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        value = hideNames,
+                        onValueChange = { value ->
+                            hideNames = value
+                            vm.setDraft(LineHideListEditor.generate(hideGroup.group, LineHideListEditor.names(value)))
+                        },
+                        label = { Text("Chat names") },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                    Text("${LineHideListEditor.names(hideNames).size} chat(s) · exact names only · no messages deleted", style = MaterialTheme.typography.bodySmall)
+                }
+            } else {
             val textColors =
                 TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent,
@@ -117,6 +145,7 @@ fun UpsertRuleGroupPage(
                         color = MaterialTheme.colorScheme.tertiary,
                     )
                 }
+            }
             }
         }
     }
