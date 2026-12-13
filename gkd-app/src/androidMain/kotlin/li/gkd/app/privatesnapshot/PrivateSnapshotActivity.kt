@@ -29,6 +29,8 @@ class PrivateSnapshotActivity : Activity() {
     private lateinit var queueTitle: TextView
     private lateinit var detailPanel: LinearLayout
     private lateinit var uploadButton: Button
+    private lateinit var uploadProgress: ProgressBar
+    private var uploading = false
     private lateinit var previewPanel: LinearLayout
     private var paired = false
     private var pairingChecked = false
@@ -76,6 +78,8 @@ class PrivateSnapshotActivity : Activity() {
         panel.addView(label("AutoAndroid  •  Private Cloudflare storage",12f,muted))
         status=label("Checking device pairing…",13f,muted).apply { setTextIsSelectable(true) }
         panel.addView(status,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+        uploadProgress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { visibility=View.GONE }
+        panel.addView(uploadProgress,LinearLayout.LayoutParams(-1,dp(8)).apply { bottomMargin=dp(8) })
         val deviceCard=section()
         pairingSummary=label("",14f,accent,true)
         deviceCard.addView(pairingSummary)
@@ -101,10 +105,10 @@ class PrivateSnapshotActivity : Activity() {
         queue.addView(queueTitle)
         selection=Spinner(this); queue.addView(selection)
         detailPanel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; queue.addView(detailPanel)
-        uploadButton=action(detailPanel,"Upload private snapshot",true) { confirmUpload() }
-        includeText=CheckBox(this).apply { text="Include node text"; setTextColor(foreground); isChecked=true }; detailPanel.addView(includeText)
-        includeImage=CheckBox(this).apply { text="Include screenshot"; setTextColor(foreground); isChecked=false }; detailPanel.addView(includeImage)
-        redact=EditText(this).apply { hint="Redact text (optional, one per line)"; setTextColor(foreground); setHintTextColor(muted); textSize=14f; maxLines=3 }; detailPanel.addView(redact)
+        uploadButton=action(detailPanel,"Upload all snapshots",true) { uploadAll() }
+        includeText=CheckBox(this).apply { text="Include node text in all uploads"; setTextColor(foreground); isChecked=true }; detailPanel.addView(includeText)
+        includeImage=CheckBox(this).apply { text="Include available screenshots in all uploads"; setTextColor(foreground); isChecked=false }; detailPanel.addView(includeImage)
+        redact=EditText(this).apply { hint="Redact text in all uploads (optional)"; setTextColor(foreground); setHintTextColor(muted); textSize=14f; maxLines=3 }; detailPanel.addView(redact)
         action(detailPanel,"Delete local snapshot") {
             val f=current ?: return@action
             AlertDialog.Builder(this).setMessage("Delete this pending snapshot?").setNegativeButton("Cancel",null).setPositiveButton("Delete"){_,_->
@@ -135,12 +139,15 @@ class PrivateSnapshotActivity : Activity() {
         }
         reload()
     }
-    override fun onResume(){ super.onResume(); reload(); checkPairing(false) }
+    override fun onResume(){ super.onResume(); if(!busy){ reload(); checkPairing(false) } }
     private fun refreshPairing(){
         pairingSummary.text=when { paired -> if(pairingChecked) "● Device paired  ·  Manage ›" else "● Device paired (last check)  ·  Manage ›"; else -> "○ Device not paired  ·  Set up ›" }
         pairingPanel.visibility=if(!paired||pairingExpanded) View.VISIBLE else View.GONE
         refreshPairingCode()
-        if(::uploadButton.isInitialized) uploadButton.isEnabled=paired && pairingChecked && current!=null && !busy
+        if(::uploadButton.isInitialized) {
+            uploadButton.isEnabled=paired && pairingChecked && records.isNotEmpty() && !busy
+            uploadButton.text=if(uploading) "Uploading…" else "Upload all snapshots ("+records.size+")"
+        }
     }
     private fun checkPairing(showMessage:Boolean){
         if(busy)return
@@ -181,16 +188,16 @@ class PrivateSnapshotActivity : Activity() {
             pkg+" — "+java.text.DateFormat.getDateTimeInstance().format(java.util.Date(f.lastModified()))
         })
         show(records.firstOrNull())
+        refreshPairing()
     }
     private fun show(f:File?){
         current=f; data=f?.let{runCatching{JSONObject(it.readText())}.getOrNull()}
-        includeImage.isChecked=false; includeText.isChecked=true; redact.setText("")
         image.setImageDrawable(null)
         val img=f?.let{PrivateSnapshotStorage.image(it)}
-        includeImage.isEnabled=img?.isFile==true
+        includeImage.isEnabled=records.any { PrivateSnapshotStorage.image(it).isFile }
         if(img?.isFile==true) image.setImageBitmap(BitmapFactory.decodeFile(img.absolutePath))
         previewPage=0
-        uploadButton.isEnabled=paired && pairingChecked && f!=null && !busy
+        refreshPairing()
         renderPreview()
     }
     private fun renderPreview(){
@@ -210,39 +217,75 @@ class PrivateSnapshotActivity : Activity() {
             }
         }
     }
-    private fun confirmUpload(){
-        val f=current ?: return
-        val original=data ?: return
+    private fun uploadAll(){
+        if(busy)return
         if(!paired||!pairingChecked){status.text="Verify device pairing before uploading.";return}
-        if(uploads.contains(f.name)){reload();return}
+        val batch=PrivateSnapshotStorage.records(this).filterNot { uploads.contains(it.name) }.sortedBy { it.lastModified() }
+        if(batch.isEmpty()){reload();status.text="No pending snapshots.";return}
         val terms=redact.text.toString().lineSequence().map{it.trim()}.filter{it.isNotEmpty()}.toList()
         val wantImage=includeImage.isChecked
-        if(wantImage&&terms.isNotEmpty()){status.text="Text redaction does not redact images. Uncheck screenshot before uploading.";return}
         val wantText=includeText.isChecked
-        if(wantImage&&!wantText){status.text="Screenshot may contain text. Uncheck screenshot first.";return}
-        AlertDialog.Builder(this).setTitle("Upload privately?")
-            .setMessage("Send this snapshot to your private Cloudflare account for 24 hours. "+if(wantImage)"Screenshot included." else "No screenshot included.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Upload"){_,_->
-                task({
-                    val copy=JSONObject(original.toString())
-                    val nodes=copy.getJSONArray("nodes")
-                    for(i in 0 until nodes.length()){
-                        val a=nodes.getJSONObject(i).getJSONObject("attr")
-                        for(field in listOf("text","desc")){
-                            if(!wantText)a.put(field,JSONObject.NULL)
-                            else if(!a.isNull(field)){var s=a.optString(field);for(term in terms)s=s.replace(term,"[redacted]");a.put(field,s)}
+        if(wantImage&&(terms.isNotEmpty()||!wantText)){
+            status.text="Screenshots may contain unredacted text. Uncheck screenshots first."
+            return
+        }
+        busy=true
+        uploading=true
+        uploadProgress.max=batch.size
+        uploadProgress.progress=0
+        uploadProgress.visibility=View.VISIBLE
+        refreshPairing()
+        status.text="Uploading 1 of "+batch.size+"…"
+        scope.launch {
+            var succeeded=0
+            var failed=0
+            try {
+                for((index,file) in batch.withIndex()){
+                    status.text="Uploading "+(index+1)+" of "+batch.size+"… ("+succeeded+" sent, "+failed+" failed)"
+                    try {
+                        withContext(Dispatchers.IO){
+                            val copy=JSONObject(file.readText())
+                            val nodes=copy.getJSONArray("nodes")
+                            for(i in 0 until nodes.length()){
+                                val a=nodes.getJSONObject(i).getJSONObject("attr")
+                                for(field in listOf("text","desc")){
+                                    if(!wantText)a.put(field,JSONObject.NULL)
+                                    else if(!a.isNull(field)){
+                                        var value=a.optString(field)
+                                        for(term in terms)value=value.replace(term,"[redacted]")
+                                        a.put(field,value)
+                                    }
+                                }
+                            }
+                            val img=PrivateSnapshotStorage.image(file)
+                            if(wantImage&&img.isFile)copy.put("screenshotJpegBase64",Base64.encodeToString(img.readBytes(),Base64.NO_WRAP))
+                            val result=transport.request("upload",copy)
+                            check(result.optBoolean("ok"))
+                            val id=result.getString("snapshotId")
+                            check(id.matches(Regex("[a-f0-9-]{36}")))
+                            check(uploads.edit().putString(file.name,id).commit())
+                            PrivateSnapshotStorage.delete(file)
                         }
-                    }
-                    if(wantImage){val img=PrivateSnapshotStorage.image(f);check(img.isFile);copy.put("screenshotJpegBase64",Base64.encodeToString(img.readBytes(),Base64.NO_WRAP))}
-                    val result=transport.request("upload",copy)
-                    check(result.optBoolean("ok"))
-                    val id=result.getString("snapshotId")
-                    check(id.matches(Regex("[a-f0-9-]{36}")))
-                    check(uploads.edit().putString(f.name,id).commit())
-                    PrivateSnapshotStorage.delete(f)
-                    "Uploaded successfully. Local copy removed."
-                }){ message -> reload();status.text=message }
-            }.show()
+                        succeeded++
+                    } catch(e:CancellationException){throw e}
+                    catch(_:Exception){failed++}
+                    uploadProgress.progress=index+1
+                }
+                val message=if(failed==0) "Upload complete: "+succeeded+" of "+batch.size+" snapshots sent." else "Upload finished: "+succeeded+" sent, "+failed+" failed. Failed snapshots remain on this device."
+                reload()
+                status.text=message
+                AlertDialog.Builder(this@PrivateSnapshotActivity)
+                    .setTitle(if(failed==0)"Upload successful" else "Upload incomplete")
+                    .setMessage(message)
+                    .setPositiveButton("OK",null)
+                    .show()
+            } finally {
+                busy=false
+                uploading=false
+                uploadProgress.visibility=View.GONE
+                refreshPairing()
+            }
+        }
     }
     private fun refreshPairingCode() {
         val code = pairingCode?.takeIf { System.currentTimeMillis() < pairingExpiry }
