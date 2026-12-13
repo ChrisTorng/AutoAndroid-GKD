@@ -38,12 +38,12 @@ class PrivateSnapshotActivity : Activity() {
     private val pairingPrefs get() = getSharedPreferences("private_snapshot_ui", MODE_PRIVATE)
     private val dark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private val surface get() = if (dark) Color.rgb(35,39,46) else Color.WHITE
-    private val foreground get() = if (dark) Color.rgb(238,241,246) else Color.rgb(27,36,47)
+    private val textForeground get() = if (dark) Color.rgb(238,241,246) else Color.rgb(27,36,47)
     private val muted get() = if (dark) Color.rgb(170,181,196) else Color.rgb(86,101,118)
     private val accent get() = if (dark) Color.rgb(148,187,255) else Color.rgb(30,91,181)
     private fun dp(n:Int) = (n*resources.displayMetrics.density+0.5f).toInt()
     private fun rounded(color:Int, radius:Int=12) = GradientDrawable().apply { setColor(color); cornerRadius=dp(radius).toFloat() }
-    private fun label(value:String, size:Float=14f, color:Int=foreground, bold:Boolean=false) = TextView(this).apply { text=value; textSize=size; setTextColor(color); if(bold)setTypeface(null,Typeface.BOLD); setPadding(0,dp(3),0,dp(3)) }
+    private fun label(value:String, size:Float=14f, color:Int=textForeground, bold:Boolean=false) = TextView(this).apply { text=value; textSize=size; setTextColor(color); if(bold)setTypeface(null,Typeface.BOLD); setPadding(0,dp(3),0,dp(3)) }
     private fun section(): LinearLayout = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(10),dp(14),dp(10)); background=rounded(surface); panel.addView(this, LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(10) }) }
     private fun action(parent:LinearLayout, title:String, primary:Boolean=false, invoke:()->Unit): Button = Button(this).apply { text=title; isAllCaps=false; minHeight=dp(44); minimumHeight=dp(44); setTextColor(if(primary) (if(dark) Color.rgb(19,35,58) else Color.WHITE) else accent); background=rounded(if(primary) accent else if(dark) Color.rgb(46,53,64) else Color.rgb(232,239,250),8); setPadding(dp(10),dp(6),dp(10),dp(6)); setOnClickListener { if(!busy)invoke() }; parent.addView(this,LinearLayout.LayoutParams(-1,dp(44)).apply { topMargin=dp(6) }) }
 
@@ -74,7 +74,7 @@ class PrivateSnapshotActivity : Activity() {
         panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(16)); setBackgroundColor(if(dark) Color.rgb(20,23,28) else Color.rgb(242,245,249)) }
         val scroll=ScrollView(this).apply { addView(panel); isFillViewport=true }
         setContentView(scroll)
-        panel.addView(label("Private Snapshots",25f,foreground,true))
+        panel.addView(label("Private Snapshots",25f,textForeground,true))
         panel.addView(label("AutoAndroid  •  Private Cloudflare storage",12f,muted))
         status=label("Checking device pairing…",13f,muted).apply { setTextIsSelectable(true) }
         panel.addView(status,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
@@ -93,7 +93,7 @@ class PrivateSnapshotActivity : Activity() {
                 status.text="Copy the pairing code and send it to your account operator."
             }
         }
-        pairingCodeView=label("",18f,foreground,true).apply { setTextIsSelectable(true) }
+        pairingCodeView=label("",18f,textForeground,true).apply { setTextIsSelectable(true) }
         pairingPanel.addView(pairingCodeView)
         copyPairingButton=action(pairingPanel,"Copy pairing code") { copyPairingCode() }
         action(pairingPanel,"Check pairing") { checkPairing(true) }
@@ -101,14 +101,14 @@ class PrivateSnapshotActivity : Activity() {
         pairingExpiry=savedInstanceState?.getLong("pairingExpiry") ?: 0L
         refreshPairing()
         val queue=section()
-        queueTitle=label("Pending snapshots",18f,foreground,true)
+        queueTitle=label("Pending snapshots",18f,textForeground,true)
         queue.addView(queueTitle)
         selection=Spinner(this); queue.addView(selection)
         detailPanel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }; queue.addView(detailPanel)
         uploadButton=action(detailPanel,"Upload all snapshots",true) { uploadAll() }
-        includeText=CheckBox(this).apply { text="Include node text in all uploads"; setTextColor(foreground); isChecked=true }; detailPanel.addView(includeText)
-        includeImage=CheckBox(this).apply { text="Include available screenshots in all uploads"; setTextColor(foreground); isChecked=false }; detailPanel.addView(includeImage)
-        redact=EditText(this).apply { hint="Redact text in all uploads (optional)"; setTextColor(foreground); setHintTextColor(muted); textSize=14f; maxLines=3 }; detailPanel.addView(redact)
+        includeText=CheckBox(this).apply { text="Include node text in all uploads"; setTextColor(textForeground); isChecked=true }; detailPanel.addView(includeText)
+        includeImage=CheckBox(this).apply { text="Include available screenshots in all uploads"; setTextColor(textForeground); isChecked=false }; detailPanel.addView(includeImage)
+        redact=EditText(this).apply { hint="Redact text in all uploads (optional)"; setTextColor(textForeground); setHintTextColor(muted); textSize=14f; maxLines=3 }; detailPanel.addView(redact)
         action(detailPanel,"Delete local snapshot") {
             val f=current ?: return@action
             AlertDialog.Builder(this).setMessage("Delete this pending snapshot?").setNegativeButton("Cancel",null).setPositiveButton("Delete"){_,_->
@@ -127,9 +127,9 @@ class PrivateSnapshotActivity : Activity() {
         pages.addView(Button(this).apply { text="Previous";isAllCaps=false;setOnClickListener{if(previewPage>0){previewPage--;renderPreview()}} },LinearLayout.LayoutParams(0,-2,1f))
         pages.addView(Button(this).apply { text="Next";isAllCaps=false;setOnClickListener{if((previewPage+1)*pageSize<(data?.optJSONArray("nodes")?.length()?:0)){previewPage++;renderPreview()}} },LinearLayout.LayoutParams(0,-2,1f))
         previewPanel.addView(pages)
-        preview=label("",12f,foreground).apply { setTextIsSelectable(true) }; previewPanel.addView(preview)
+        preview=label("",12f,textForeground).apply { setTextIsSelectable(true) }; previewPanel.addView(preview)
         val history=section()
-        history.addView(label("Uploaded snapshots",16f,foreground,true))
+        history.addView(label("Uploaded snapshots",16f,textForeground,true))
         history.addView(label("Local files are removed after confirmed upload. Cloud copies expire after 24 hours.",12f,muted))
         action(history,"Upload history / delete cloud copy") { showHistory() }
         action(history,"Refresh") { reload(); checkPairing(false) }
