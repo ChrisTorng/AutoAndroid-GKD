@@ -2,6 +2,9 @@ package li.gkd.app.privatesnapshot
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.PersistableBundle
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.util.Base64
@@ -16,6 +19,10 @@ class PrivateSnapshotActivity : Activity() {
     private val scope=MainScope()
     private lateinit var panel: LinearLayout
     private lateinit var status: TextView
+    private lateinit var pairingCodeView: TextView
+    private lateinit var copyPairingButton: Button
+    private var pairingCode: String? = null
+    private var pairingExpiry = 0L
     private lateinit var selection: Spinner
     private lateinit var preview: TextView
     private lateinit var image: ImageView
@@ -39,7 +46,25 @@ class PrivateSnapshotActivity : Activity() {
         setContentView(scroll)
         panel.addView(TextView(this).apply { text="Private Snapshots"; textSize=24f })
         status=TextView(this).apply { text="Saved locally. Upload only after review." }; panel.addView(status)
-        button("Pair this device") { task { val r=transport.request("pair"); "Pairing code: "+r.getString("pairingCode")+" (valid for 60 min). Send this code to the account operator." } }
+        status.setTextIsSelectable(true)
+        button("Pair this device") {
+            task({ val r = transport.request("pair"); r.getString("pairingCode") }) { code ->
+                pairingCode = code
+                pairingExpiry = System.currentTimeMillis() + 60 * 60 * 1000L
+                refreshPairingCode()
+                status.text = "Copy the pairing code and paste it into your private ChatGPT conversation."
+            }
+        }
+        pairingCodeView = TextView(this).apply { textSize=18f; setTextIsSelectable(true) }
+        panel.addView(pairingCodeView)
+        copyPairingButton = Button(this).apply {
+            text = "Copy pairing code"
+            setOnClickListener { copyPairingCode() }
+        }
+        panel.addView(copyPairingButton)
+        pairingCode = savedInstanceState?.getString("pairingCode")
+        pairingExpiry = savedInstanceState?.getLong("pairingExpiry") ?: 0L
+        refreshPairingCode()
         button("Check pairing") { task { if(transport.request("status").optBoolean("authorized")) "Device paired." else "Not paired." } }
         selection=Spinner(this); panel.addView(selection)
         includeText=CheckBox(this).apply { text="Include visible node text and descriptions"; isChecked=true }; panel.addView(includeText)
@@ -140,11 +165,38 @@ class PrivateSnapshotActivity : Activity() {
                 }
             }.show()
     }
-    private fun task(block:()->String){
+    private fun refreshPairingCode() {
+        val code = pairingCode?.takeIf { System.currentTimeMillis() < pairingExpiry }
+        pairingCodeView.text = code ?: ""
+        pairingCodeView.visibility = if (code == null) android.view.View.GONE else android.view.View.VISIBLE
+        copyPairingButton.isEnabled = code != null
+    }
+    private fun copyPairingCode() {
+        val code = pairingCode?.takeIf { System.currentTimeMillis() < pairingExpiry }
+        if (code == null) {
+            refreshPairingCode()
+            status.text = "Pairing code expired. Pair this device again."
+            return
+        }
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        val clip = ClipData.newPlainText("AutoAndroid pairing code", code)
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        clipboard.setPrimaryClip(clip)
+        Toast.makeText(this, "Pairing code copied", Toast.LENGTH_SHORT).show()
+    }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("pairingCode", pairingCode)
+        outState.putLong("pairingExpiry", pairingExpiry)
+    }
+    private fun task(block:()->String) = task(block) { status.text = it }
+    private fun task(block:()->String, onSuccess:(String)->Unit){
         if(busy)return
         busy=true;status.text="Working…"
         scope.launch{
-            try{status.text=withContext(Dispatchers.IO){block()}}
+            try{onSuccess(withContext(Dispatchers.IO){block()})}
             catch(e:CancellationException){throw e}
             catch(_:Exception){status.text="Request failed. Check pairing or network; local snapshots are unchanged."}
             finally{busy=false}
