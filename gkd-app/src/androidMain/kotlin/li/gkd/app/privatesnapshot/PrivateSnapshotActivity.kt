@@ -14,7 +14,6 @@ import android.view.View
 import android.view.Gravity
 import android.os.Bundle
 import android.util.Base64
-import android.view.WindowManager
 import android.widget.*
 import java.io.File
 import kotlinx.coroutines.*
@@ -34,6 +33,9 @@ class PrivateSnapshotActivity : Activity() {
     private lateinit var previewPanel: LinearLayout
     private var paired = false
     private var pairingChecked = false
+    private var checkingPairing = false
+    private lateinit var captureStatus: TextView
+    private var queueObserver: Job? = null
     private var pairingExpanded = false
     private val pairingPrefs get() = getSharedPreferences("private_snapshot_ui", MODE_PRIVATE)
     private val dark get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -68,7 +70,6 @@ class PrivateSnapshotActivity : Activity() {
     private val uploads get()=getSharedPreferences("private_snapshot_uploads",MODE_PRIVATE)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         transport=PrivateSnapshotTransport(this)
         paired = pairingPrefs.getBoolean("paired",false)
         panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(16)); setBackgroundColor(if(dark) Color.rgb(20,23,28) else Color.rgb(242,245,249)) }
@@ -76,8 +77,10 @@ class PrivateSnapshotActivity : Activity() {
         setContentView(scroll)
         panel.addView(label("Private Snapshots",25f,textForeground,true))
         panel.addView(label("AutoAndroid  •  Private Cloudflare storage",12f,muted))
-        status=label("Checking device pairing…",13f,muted).apply { setTextIsSelectable(true) }
+        status=label("",13f,muted).apply { setTextIsSelectable(true) }
         panel.addView(status,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+        captureStatus=label("",12f,muted)
+        panel.addView(captureStatus,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         uploadProgress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { visibility=View.GONE }
         panel.addView(uploadProgress,LinearLayout.LayoutParams(-1,dp(8)).apply { bottomMargin=dp(8) })
         val deviceCard=section()
@@ -139,10 +142,22 @@ class PrivateSnapshotActivity : Activity() {
         }
         reload()
     }
-    override fun onResume(){ super.onResume(); if(!busy){ reload(); checkPairing(false) } }
+    override fun onResume(){
+        super.onResume()
+        if(!busy){ reload(); checkPairing(false) }
+        queueObserver?.cancel()
+        queueObserver=scope.launch {
+            while(isActive){
+                captureStatus.text=PrivateSnapshotStorage.captureStatus(this@PrivateSnapshotActivity)
+                if(!busy && PrivateSnapshotStorage.records(this@PrivateSnapshotActivity).map { it.name } != records.map { it.name }) reload()
+                delay(500)
+            }
+        }
+    }
+    override fun onPause(){ queueObserver?.cancel(); queueObserver=null; super.onPause() }
     private fun refreshPairing(){
-        pairingSummary.text=when { paired -> if(pairingChecked) "● Device paired  ·  Manage ›" else "● Device paired (last check)  ·  Manage ›"; else -> "○ Device not paired  ·  Set up ›" }
-        pairingPanel.visibility=if(!paired||pairingExpanded) View.VISIBLE else View.GONE
+        pairingSummary.text=when { checkingPairing -> "Checking device pairing…"; paired && pairingChecked -> "● Device paired  ·  Manage ›"; paired -> "○ Pairing not verified  ·  Retry ›"; else -> "○ Device not paired  ·  Set up ›" }
+        pairingPanel.visibility=if(!paired||!pairingChecked||pairingExpanded) View.VISIBLE else View.GONE
         refreshPairingCode()
         if(::uploadButton.isInitialized) {
             uploadButton.isEnabled=paired && pairingChecked && records.isNotEmpty() && !busy
@@ -152,16 +167,17 @@ class PrivateSnapshotActivity : Activity() {
     private fun checkPairing(showMessage:Boolean){
         if(busy)return
         busy=true
-        if(showMessage)status.text="Checking pairing…"
+        checkingPairing=true
+        refreshPairing()
         scope.launch {
             try {
                 val authorized=withContext(Dispatchers.IO){transport.request("status").optBoolean("authorized")}
                 paired=authorized; pairingChecked=true
                 pairingPrefs.edit().putBoolean("paired",authorized).apply()
                 if(authorized){pairingExpanded=false;pairingCode=null;pairingExpiry=0}
-                if(showMessage||status.text=="Checking device pairing…")status.text=if(authorized)"Ready to upload." else "Pair this device before uploading."
-            } catch(e:CancellationException){throw e} catch(_:Exception){ pairingChecked=false; if(showMessage||status.text=="Checking device pairing…")status.text="Could not verify pairing. Check network and retry." }
-            finally{busy=false;refreshPairing()}
+                if(authorized && status.text.toString().startsWith("Copy the pairing code")) status.text=""
+            } catch(e:CancellationException){throw e} catch(_:Exception){ pairingChecked=false; if(showMessage)status.text="Could not verify pairing. Check network and retry." }
+            finally{checkingPairing=false;busy=false;refreshPairing()}
         }
     }
     private fun showHistory(){

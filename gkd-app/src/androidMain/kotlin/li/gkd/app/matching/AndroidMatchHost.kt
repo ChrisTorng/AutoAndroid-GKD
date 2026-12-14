@@ -70,6 +70,8 @@ import li.gkd.app.service.EventService
 import li.gkd.app.settings.SettingsRepository
 import li.gkd.app.snapshot.captureScreenshotOnEvent
 import li.gkd.app.subscription.refreshSubscriptionsOnLauncher
+import li.gkd.app.subscription.LineHideRecipe
+import li.gkd.app.subscription.RawSubscription
 import li.gkd.app.util.AndroidTarget
 import li.gkd.app.util.AndroidToastUtils
 import li.gkd.app.util.Constants
@@ -100,6 +102,20 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             diagnostics = MatchingRuntime.coordinator.diagnostics,
             nodeReader = MatchingRuntime.nodeReader,
         )
+    private data class PendingLineHide(val group: RawSubscription.RawAppGroup, val appEpoch: Long, val deadline: Long)
+    @Volatile private var pendingLineHide: PendingLineHide? = null
+
+    private fun lineHideGroup(rule: ResolvedRule): RawSubscription.RawAppGroup? {
+        val appRule = rule as? AppRule ?: return null
+        val group = appRule.group
+        return group.takeIf { appRule.appId == LineHideRecipe.APP_ID && rule.rawSubs.isLocal && it.name == LineHideRecipe.GROUP_NAME && it.hiddenChatNames != null }
+    }
+
+    private fun canConfirmLineHide(group: RawSubscription.RawAppGroup): Boolean {
+        val pending = pendingLineHide ?: return false
+        return pending.group == group && pending.appEpoch == appChangeTime && currentTopActivity.appId == LineHideRecipe.APP_ID && monotonicTimeMillis() <= pending.deadline
+    }
+
     private val queryNodes =
         object : RuleQueryNodes<AccessibilityNodeInfo> {
             override suspend fun root() =
@@ -123,7 +139,8 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 }
 
             override suspend fun match(rule: ResolvedRule, node: AccessibilityNodeInfo) =
-                MatchingRuntime.nodeReader.query {
+                if (lineHideGroup(rule)?.let { rule.key == LineHideRecipe.CONFIRM_KEY && !canConfirmLineHide(it) } == true) null
+                else MatchingRuntime.nodeReader.query {
                     a11yContext.queryRule(rule, node, coordinator.diagnostics)
                 }
 
@@ -133,6 +150,18 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             ): ActionResult {
                 if (!isActionContextCurrent(node)) {
                     throw CancellationException("action_window_changed")
+                }
+                val managed = lineHideGroup(rule)
+                if (managed != null && (rule.key == LineHideRecipe.MENU_KEY || rule.key == LineHideRecipe.CONFIRM_KEY)) {
+                    // A synchronous node receipt survives popup invalidation without relaxing the global rule engine.
+                    if (rule.key == LineHideRecipe.CONFIRM_KEY && !canConfirmLineHide(managed)) return ActionResult("clickNode", false)
+                    val epoch = appChangeTime
+                    pendingLineHide = null
+                    val clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    if (clicked && rule.key == LineHideRecipe.MENU_KEY) {
+                        pendingLineHide = PendingLineHide(managed, epoch, monotonicTimeMillis() + 5000L)
+                    }
+                    return ActionResult("clickNode", clicked)
                 }
                 return ActionPerformer.getAction(
                         rule.parameters.action

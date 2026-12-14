@@ -23,7 +23,8 @@ private constructor(
             val selectors = mutableMapOf<String, Selector>()
             val typeModel = createDefaultSelectorTypeModel()
             for (rule in group.rules) {
-                for (source in rule.getAllSelectorStrings()) {
+                for (original in rule.getAllSelectorStrings()) {
+                    val source = LineHideRecipe.expand(group, original)
                     if (source in selectors) continue
                     val selector =
                         when (val result = Selector.compile(source)) {

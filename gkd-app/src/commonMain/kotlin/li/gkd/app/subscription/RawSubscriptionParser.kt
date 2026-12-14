@@ -358,6 +358,7 @@ private class Parser {
             priorityTime = getLong(jsonObject, "priorityTime"),
             priorityActionMaximum = getInt(jsonObject, "priorityActionMaximum"),
             ignoreGlobalGroupMatch = getBoolean(jsonObject, "ignoreGlobalGroupMatch"),
+            hiddenChatNames = getStringIArray(jsonObject, "hiddenChatNames"),
         )
     }
 
@@ -366,7 +367,9 @@ private class Parser {
             id = required(jsonObject, "id", getString(jsonObject, "id"), "a string"),
             name = getString(jsonObject, "name"),
             groups =
-                getFlexibleList(jsonObject, "groups", ::jsonToGroupRaw).distinctByIfAny { it.key },
+                getFlexibleList(jsonObject, "groups", ::jsonToGroupRaw).distinctByIfAny { it.key }.map { group ->
+                    if (getString(jsonObject, "id") == LineHideRecipe.APP_ID) LineHideRecipe.migrate(group) else group
+                },
         )
     }
 

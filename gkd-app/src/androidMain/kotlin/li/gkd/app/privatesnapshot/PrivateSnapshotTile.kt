@@ -32,6 +32,10 @@ import org.json.JSONObject
 
 internal object PrivateSnapshotStorage {
     const val MAX_BYTES = 5 * 1024 * 1024
+    fun captureStatus(context: Context): String = context.getSharedPreferences("private_snapshot_capture",Context.MODE_PRIVATE).getString("status","") ?: ""
+    fun setCaptureStatus(context: Context, status: String) {
+        context.getSharedPreferences("private_snapshot_capture",Context.MODE_PRIVATE).edit().putString("status",status).apply()
+    }
     fun dir(context: Context) = File(context.noBackupFilesDir, "private-snapshots").apply { mkdirs() }
     fun records(context: Context): List<File> = dir(context).listFiles()
         .orEmpty().filter { it.name.endsWith(".json") }.sortedByDescending { it.lastModified() }
@@ -40,7 +44,7 @@ internal object PrivateSnapshotStorage {
     fun prune(context: Context) {
         val cutoff = System.currentTimeMillis() - 7 * 86400000L
         records(context).forEachIndexed { i, record -> if (i >= 20 || record.lastModified() < cutoff) delete(record) }
-        dir(context).listFiles().orEmpty().filter { it.name.endsWith(".tmp") || (it.name.endsWith(".jpg") && !File(it.parentFile, it.nameWithoutExtension+".json").exists()) }.forEach { it.delete() }
+        dir(context).listFiles().orEmpty().filter { (it.lastModified() < System.currentTimeMillis()-600000L) && (it.name.endsWith(".tmp") || (it.name.endsWith(".jpg") && !File(it.parentFile, it.nameWithoutExtension+".json").exists())) }.forEach { it.delete() }
     }
     fun reviewIntent(context: Context) = PendingIntent.getActivity(context, 7201,
         Intent(context, PrivateSnapshotActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -65,13 +69,16 @@ class PrivateSnapshotTile : TileService() {
     override fun onStartListening() { super.onStartListening(); qsTile?.apply { state = Tile.STATE_INACTIVE; updateTile() } }
     override fun onClick() {
         super.onClick()
-        if (isLocked || capturing) return
+        if (isLocked) return
         val context = applicationContext
+        if (capturing) { Toast.makeText(context,"Capture already in progress",Toast.LENGTH_SHORT).show(); return }
         val service = A11yService.instance ?: run {
+            PrivateSnapshotStorage.setCaptureStatus(context,"Capture failed: enable AutoAndroid accessibility first.")
             Toast.makeText(context, "Enable AutoAndroid accessibility first.", Toast.LENGTH_LONG).show()
             return
         }
         capturing = true
+        PrivateSnapshotStorage.setCaptureStatus(context,"Capturing snapshot…")
         appScope.launch {
             try {
                 val initial = AndroidAutomationSessions.getRoot(service)?.packageName?.toString()
@@ -123,6 +130,7 @@ class PrivateSnapshotTile : TileService() {
                         check(tmp.renameTo(record))
                     } catch (e: Exception) { tmp.delete(); PrivateSnapshotStorage.delete(record); throw e }
                 }
+                PrivateSnapshotStorage.setCaptureStatus(context,"Last capture: "+appId+" · "+nodes.size+" nodes · saved "+java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date()))
                 val manager = requireNotNull(context.getSystemService(NotificationManager::class.java))
                 if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("private_snapshot","Private snapshots",NotificationManager.IMPORTANCE_DEFAULT))
                 @Suppress("DEPRECATION")
@@ -133,7 +141,7 @@ class PrivateSnapshotTile : TileService() {
                     .setAutoCancel(true).setContentIntent(PrivateSnapshotStorage.reviewIntent(context)).build())
                 Toast.makeText(context,"Snapshot saved. Open Private Snapshots to review.",Toast.LENGTH_LONG).show()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { Toast.makeText(context,"Snapshot unavailable. Return to the app and try again.",Toast.LENGTH_LONG).show() }
+            catch (_: Exception) { PrivateSnapshotStorage.setCaptureStatus(context,"Capture failed: no usable foreground snapshot. Try again."); Toast.makeText(context,"Snapshot unavailable. Return to the app and try again.",Toast.LENGTH_LONG).show() }
             finally { capturing = false }
         }
     }
