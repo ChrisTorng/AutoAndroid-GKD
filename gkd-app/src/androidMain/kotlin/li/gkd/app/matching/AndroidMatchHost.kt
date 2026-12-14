@@ -70,8 +70,6 @@ import li.gkd.app.service.EventService
 import li.gkd.app.settings.SettingsRepository
 import li.gkd.app.snapshot.captureScreenshotOnEvent
 import li.gkd.app.subscription.refreshSubscriptionsOnLauncher
-import li.gkd.app.subscription.LineHideRecipe
-import li.gkd.app.subscription.RawSubscription
 import li.gkd.app.util.AndroidTarget
 import li.gkd.app.util.AndroidToastUtils
 import li.gkd.app.util.Constants
@@ -102,18 +100,13 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             diagnostics = MatchingRuntime.coordinator.diagnostics,
             nodeReader = MatchingRuntime.nodeReader,
         )
-    private data class PendingLineHide(val group: RawSubscription.RawAppGroup, val appEpoch: Long, val deadline: Long)
-    @Volatile private var pendingLineHide: PendingLineHide? = null
+    private val continuationGate = RuleContinuationGate()
 
-    private fun lineHideGroup(rule: ResolvedRule): RawSubscription.RawAppGroup? {
-        val appRule = rule as? AppRule ?: return null
-        val group = appRule.group
-        return group.takeIf { appRule.appId == LineHideRecipe.APP_ID && rule.rawSubs.isLocal && it.name == LineHideRecipe.GROUP_NAME && it.hiddenChatNames != null }
-    }
-
-    private fun canConfirmLineHide(group: RawSubscription.RawAppGroup): Boolean {
-        val pending = pendingLineHide ?: return false
-        return pending.group == group && pending.appEpoch == appChangeTime && currentTopActivity.appId == LineHideRecipe.APP_ID && monotonicTimeMillis() <= pending.deadline
+    private fun permitsContinuation(rule: ResolvedRule): Boolean {
+        val appRule = rule as? AppRule ?: return true
+        val link = appRule.group.continuations.orEmpty().firstOrNull { it.to == rule.key } ?: return true
+        return rule.rawSubs.isLocal && currentTopActivity.appId == appRule.appId &&
+            continuationGate.permits(appRule.appId, rule.rawSubs.id, appRule.group, link, appChangeTime, monotonicTimeMillis())
     }
 
     private val queryNodes =
@@ -139,7 +132,7 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 }
 
             override suspend fun match(rule: ResolvedRule, node: AccessibilityNodeInfo) =
-                if (lineHideGroup(rule)?.let { rule.key == LineHideRecipe.CONFIRM_KEY && !canConfirmLineHide(it) } == true) null
+                if (!permitsContinuation(rule)) null
                 else MatchingRuntime.nodeReader.query {
                     a11yContext.queryRule(rule, node, coordinator.diagnostics)
                 }
@@ -151,16 +144,21 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 if (!isActionContextCurrent(node)) {
                     throw CancellationException("action_window_changed")
                 }
-                val managed = lineHideGroup(rule)
-                if (managed != null && (rule.key == LineHideRecipe.MENU_KEY || rule.key == LineHideRecipe.CONFIRM_KEY)) {
-                    // A synchronous node receipt survives popup invalidation without relaxing the global rule engine.
-                    if (rule.key == LineHideRecipe.CONFIRM_KEY && !canConfirmLineHide(managed)) return ActionResult("clickNode", false)
-                    val epoch = appChangeTime
-                    pendingLineHide = null
-                    val clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    if (clicked && rule.key == LineHideRecipe.MENU_KEY) {
-                        pendingLineHide = PendingLineHide(managed, epoch, monotonicTimeMillis() + 5000L)
+                if (!permitsContinuation(rule)) return ActionResult("clickNode", false)
+                val appRule = rule as? AppRule
+                val links = appRule?.group?.continuations.orEmpty()
+                val key = rule.key
+                val source = links.any { it.from == key }
+                val target = links.any { it.to == key }
+                continuationGate.clear()
+                if (appRule != null && key != null && (source || target)) {
+                    if (!rule.rawSubs.isLocal || currentTopActivity.appId != appRule.appId || !node.isClickable || !node.isVisibleToUser) {
+                        return ActionResult("clickNode", false)
                     }
+                    // Synchronous accessibility acknowledgement is independent of page invalidation.
+                    val epoch = appChangeTime
+                    val clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    if (clicked && source) continuationGate.record(appRule.appId, rule.rawSubs.id, appRule.group, key, epoch, monotonicTimeMillis())
                     return ActionResult("clickNode", clicked)
                 }
                 return ActionPerformer.getAction(

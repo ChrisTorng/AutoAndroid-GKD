@@ -1,7 +1,7 @@
 package li.gkd.app.rule
 
 import li.gkd.app.subscription.RawSubscription
-import li.gkd.app.subscription.LineHideRecipe
+import li.gkd.app.subscription.ParameterizedRules
 import li.gkd.selector.MatchOptions
 
 /** Effective execution configuration; compiled selectors and mutable state live separately. */
@@ -40,10 +40,10 @@ private constructor(
             val actionMaximumKey = rule.actionMaximumKey ?: group.actionMaximumKey
             val resetMatch = rule.resetMatch ?: group.resetMatch
             return RuleExecutionParameters(
-                matches = rule.matches.orEmpty().map { LineHideRecipe.expand(group, it) },
-                anyMatches = rule.anyMatches.orEmpty().map { LineHideRecipe.expand(group, it) },
-                excludeMatches = rule.excludeMatches.orEmpty().map { LineHideRecipe.expand(group, it) },
-                excludeAllMatches = rule.excludeAllMatches.orEmpty().map { LineHideRecipe.expand(group, it) },
+                matches = rule.matches.orEmpty().map { ParameterizedRules.expand(group, it) },
+                anyMatches = rule.anyMatches.orEmpty().map { ParameterizedRules.expand(group, it) },
+                excludeMatches = rule.excludeMatches.orEmpty().map { ParameterizedRules.expand(group, it) },
+                excludeAllMatches = rule.excludeAllMatches.orEmpty().map { ParameterizedRules.expand(group, it) },
                 action = rule.action,
                 position = rule.position,
                 swipeArg = rule.swipeArg,

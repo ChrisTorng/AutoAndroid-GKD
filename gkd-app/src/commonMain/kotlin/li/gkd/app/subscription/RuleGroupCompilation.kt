@@ -20,11 +20,18 @@ private constructor(
 
     companion object {
         fun compile(group: RawSubscription.RawGroupProps): RuleGroupCompilation {
+            if (group is RawSubscription.RawAppGroup) {
+                try { ParameterizedRules.validate(group) } catch (e: Exception) {
+                    return failure(RuleValidationError.SelectorError("parameters / continuations", e.message ?: "Invalid extension"))
+                }
+            }
             val selectors = mutableMapOf<String, Selector>()
             val typeModel = createDefaultSelectorTypeModel()
             for (rule in group.rules) {
                 for (original in rule.getAllSelectorStrings()) {
-                    val source = LineHideRecipe.expand(group, original)
+                    val source = try { ParameterizedRules.expand(group, original) } catch (e: Exception) {
+                        return failure(RuleValidationError.SelectorError(original, e.message ?: "Invalid parameter reference"))
+                    }
                     if (source in selectors) {
                         selectors[original] = selectors.getValue(source)
                         continue

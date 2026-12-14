@@ -12,7 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -53,19 +53,18 @@ fun UpsertRuleGroupPage(
     }
     val draft by vm.draft.collectAsStateWithLifecycle()
     GkSubscriptionPageContent(vm.uiState, mainVm.navigator::pop) { data ->
-        val originalText = draft ?: data.initialText
+        val text = draft ?: data.initialText
         val missingGroup = vm.isEdit && data.initialGroup == null
         val inputInsets: Modifier = inputInsets()
-        val hideGroup = remember(data.initialGroup, vm.appId) { LineHideListEditor.recognize(vm.appId, data.initialGroup) }
-        var hideNames by remember(hideGroup) { mutableStateOf(hideGroup?.names?.joinToString("\n").orEmpty()) }
-        val text = if (hideGroup != null) LineHideListEditor.generate(hideGroup.group, LineHideListEditor.names(hideNames)) else originalText
+        val parameterSource = remember(text) { parameterDraft(text) }
+        var editSource by remember(data.initialGroup) { mutableStateOf(parameterSource == null) }
 
         GkEditor(
             EditorSession(
                 title =
                     stringResource(if (vm.isEdit) Res.string.rule_edit else Res.string.rule_add),
                 hasChanges = { vm.hasTextChanged(text) },
-                saveEnabled = text.isNotBlank() && !missingGroup && (hideGroup == null || LineHideListEditor.names(hideNames).isNotEmpty()),
+                saveEnabled = text.isNotBlank() && !missingGroup,
                 onSave = { vm.saveRule(text) },
             ),
             onSaved = vm::onSaved,
@@ -73,25 +72,15 @@ fun UpsertRuleGroupPage(
             hideIme = host::hideIme,
             actions = vm.editorActions,
         ) { paddingValues ->
-            if (hideGroup != null) {
-                Column(
-                    modifier = Modifier.scaffoldPadding(paddingValues).fillMaxSize().then(inputInsets).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text("Hidden LINE chats", style = MaterialTheme.typography.titleLarge)
-                    Text("Enter one exact chat name per line. AutoAndroid generates the Hide rules when you save.", style = MaterialTheme.typography.bodyMedium)
-                    OutlinedTextField(
-                        value = hideNames,
-                        onValueChange = { value ->
-                            hideNames = value
-                            vm.setDraft(LineHideListEditor.generate(hideGroup.group, LineHideListEditor.names(value)))
-                        },
-                        label = { Text("Chat names") },
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                    )
-                    Text("${LineHideListEditor.names(hideNames).size} chat(s) · exact names only · no messages deleted", style = MaterialTheme.typography.bodySmall)
+            Column(modifier = Modifier.scaffoldPadding(paddingValues).fillMaxSize().then(inputInsets)) {
+                if (parameterSource != null) {
+                    TextButton(onClick = { editSource = !editSource }) {
+                        Text(if(editSource) "Settings" else "Edit rule")
+                    }
                 }
-            } else {
+                if (!editSource && parameterSource != null) {
+                    ParameterizedRuleSettings(parameterSource, vm::setDraft, Modifier.weight(1f).padding(16.dp))
+                } else {
             val textColors =
                 TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent,
@@ -99,12 +88,12 @@ fun UpsertRuleGroupPage(
                     errorIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent,
                 )
-            Box(modifier = Modifier.scaffoldPadding(paddingValues).fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 CompositionLocalProvider(
                     LocalTextStyle provides MaterialTheme.typography.bodyLarge,
                 ) {
                     val modifier =
-                        Modifier.autoFocus(immediateFocus = true).fillMaxSize().then(inputInsets)
+                        Modifier.autoFocus(immediateFocus = true).fillMaxSize()
                     TextField(
                         value = text,
                         onValueChange = vm::setDraft,
@@ -147,6 +136,7 @@ fun UpsertRuleGroupPage(
                     )
                 }
             }
+                }
             }
         }
     }

@@ -7,93 +7,64 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** A local, explicitly selected LINE recipe. Names are data, not repeated rule source. */
-object LineHideRecipe {
-    const val APP_ID = "jp.naver.line.android"
-    const val GROUP_NAME = "Auto-hide selected chat"
-    const val MENU_KEY = 1
-    const val CONFIRM_KEY = 2
-    private const val TOKEN = "{{hiddenChatNames}}"
+/** One-way migration of the retired LINE-specific format. New rules never use this recipe. */
+internal object LegacyLineRuleMigration {
+    private fun strings(vararg values: String) = JsonArray(values.map { JsonPrimitive(it) })
+    private fun text(element: kotlinx.serialization.json.JsonElement?) = (element as? JsonPrimitive)?.content
+    private fun matches(rule: JsonObject): List<String> = when(val m = rule["matches"]) {
+        is JsonArray -> m.mapNotNull(::text)
+        is JsonPrimitive -> listOf(m.content)
+        else -> emptyList()
+    }
 
-    fun names(group: RawSubscription.RawAppGroup): List<String>? {
-        if (group.name != GROUP_NAME) return null
-        group.hiddenChatNames?.let { return it.filter { name -> name.isNotBlank() }.distinct() }
-        val menus = group.rules.filter { rule ->
-            rule.matches?.any { it == "[text=\"Mark as read\"]" || it == "TextView[text=\"Delete\"][visibleToUser=true]" } == true
+    fun upgrade(source: JsonObject): JsonObject {
+        if (source["parameters"] != null || text(source["name"]) != "Auto-hide selected chat") return source
+        val oldRules = (source["rules"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: return source
+        val oldNames = source["hiddenChatNames"] as? JsonArray
+        val names = if (oldNames != null) oldNames.mapNotNull(::text) else {
+            val menus = oldRules.filter { rule -> matches(rule).any { it == "[text=\"Mark as read\"]" || it == "TextView[text=\"Delete\"][visibleToUser=true]" } }
+            if (menus.isEmpty() || oldRules.size != menus.size * 3) return source
+            menus.map { rule ->
+                val first = matches(rule).firstOrNull() ?: return source
+                if (!first.startsWith("[text=") || !first.endsWith("]")) return source
+                val literal = runCatching { Json.parseToJsonElement(first.removePrefix("[text=").removeSuffix("]")) as? JsonPrimitive }.getOrNull() ?: return source
+                if (!literal.isString) return source
+                literal.content
+            }
         }
-        if (menus.isEmpty() || group.rules.size != menus.size * 3) return null
-        return menus.map { rule ->
-            val selector = rule.matches?.firstOrNull() ?: return null
-            if (!selector.startsWith("[text=") || !selector.endsWith("]")) return null
-            val literal = selector.removePrefix("[text=").removeSuffix("]")
-            val value = runCatching { Json.parseToJsonElement(literal) as? JsonPrimitive }.getOrNull()
-                ?: return null
-            if (!value.isString || value.content.isBlank()) return null
-            value.content
-        }.distinct()
-    }
-
-    fun expand(group: RawSubscription.RawGroupProps, source: String): String {
-        if (!source.contains(TOKEN)) return source
-        val names = (group as? RawSubscription.RawAppGroup)?.hiddenChatNames ?: return source
-        val expression = names.distinct().filter { it.isNotBlank() }
-            .joinToString("||") { "text=" + JsonPrimitive(it).toString() }
-            .ifEmpty { "text=null&&text!=null" }
-        return source.replace(TOKEN, expression)
-    }
-
-    private fun selectors(vararg values: String) = JsonArray(values.map { JsonPrimitive(it) })
-
-    fun generate(group: RawSubscription.RawAppGroup, names: List<String>): String {
-        val rules = listOf(
+        if (names.isEmpty()) return source
+        // The legacy three-step template is used only to import the old representation.
+        val token = "{{in:text:hiddenChatNames}}"
+        val rules = if (oldNames != null && oldRules.size == 3) {
+            oldRules.map { rule -> JsonObject(rule.toMutableMap().apply {
+                for (key in listOf("matches","anyMatches","excludeMatches","excludeAllMatches")) {
+                    val list = this[key] as? JsonArray ?: continue
+                    put(key, JsonArray(list.map { item -> JsonPrimitive(text(item).orEmpty().replace("{{hiddenChatNames}}",token)) }))
+                }
+            }) }
+        } else listOf(
             buildJsonObject {
-                put("key", 0)
-                put("action", "longClick")
-                put("order", 20)
-                put("actionCd", 2000)
-                put("matches", selectors(
-                    "[vid=\"app_main_root\"]",
-                    "@[longClickable=true][visibleToUser=true] > TextView[index=1][$TOKEN]",
-                ))
-                put("excludeMatches", selectors("[text=\"Hide\"]"))
+                put("key",0); put("action","longClick"); put("order",20); put("actionCd",2000)
+                put("matches",strings("@[longClickable=true][visibleToUser=true] > TextView[index=1][$token]"))
+                put("excludeMatches",strings("[text=\"Hide\"]"))
             },
             buildJsonObject {
-                put("key", MENU_KEY)
-                put("action", "clickNode")
-                put("order", 10)
-                put("actionCd", 300)
-                put("matches", selectors(
-                    "[childCount=2] > TextView[index=0][$TOKEN]",
-                    "TextView[text=\"Delete\"][visibleToUser=true]",
-                    "@[clickable=true][visibleToUser=true] > TextView[text=\"Hide\"][index=0]",
-                ))
+                put("key",1); put("action","clickNode"); put("order",10); put("actionCd",300)
+                put("matches",strings("[childCount=2] > TextView[index=0][$token]","TextView[text=\"Delete\"][visibleToUser=true]","@[clickable=true][visibleToUser=true] > TextView[text=\"Hide\"][index=0]"))
             },
             buildJsonObject {
-                put("key", CONFIRM_KEY)
-                put("action", "clickNode")
-                put("order", 0)
-                put("actionCd", 300)
-                put("matches", selectors(
-                    "[text=\"Hiding chats doesn't delete their messages.\"]",
-                    "[text=\"Cancel\"]",
-                    "@[clickable=true][visibleToUser=true] > TextView[text=\"Hide\"][index=0]",
-                ))
-            },
+                put("key",2); put("action","clickNode"); put("order",0); put("actionCd",300)
+                put("matches",strings("[text=\"Hiding chats doesn't delete their messages.\"]","[text=\"Cancel\"]","@[clickable=true][visibleToUser=true] > TextView[text=\"Hide\"][index=0]"))
+            }
         )
-        return JsonObject(group.cacheJsonObject.toMutableMap().apply {
-            put("hiddenChatNames", JsonArray(names.distinct().map { JsonPrimitive(it) }))
-            put("rules", JsonArray(rules))
-            // The popup may not have an Activity class; selectors scope it to the exact LINE UI.
-            remove("activityIds")
-            put("matchRoot", JsonPrimitive(true))
-            put("resetMatch", JsonPrimitive("app"))
-        }).toString()
-    }
-
-    /** Upgrade the old name-per-rule representation when a LINE app rule set is loaded. */
-    fun migrate(group: RawSubscription.RawAppGroup): RawSubscription.RawAppGroup {
-        if (group.hiddenChatNames != null) return group
-        val names = names(group) ?: return group
-        return RawSubscriptionParser.parseAppGroup(Json.parseToJsonElement(generate(group, names)) as JsonObject)
+        return JsonObject(source.toMutableMap().apply {
+            remove("hiddenChatNames"); remove("activityIds")
+            put("matchRoot",JsonPrimitive(true)); put("resetMatch",JsonPrimitive("app"))
+            put("parameters",buildJsonObject {
+                put("hiddenChatNames",buildJsonObject { put("type","stringList"); put("label","Hidden chats"); put("values",JsonArray(names.distinct().map { JsonPrimitive(it) })) })
+            })
+            put("rules",JsonArray(rules))
+            put("continuations",JsonArray(listOf(buildJsonObject { put("from",1); put("to",2); put("timeoutMs",5000) })))
+        })
     }
 }

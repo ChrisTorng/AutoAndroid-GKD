@@ -327,7 +327,7 @@ private class Parser {
     }
 
     fun jsonToGroupRaw(groupRawJson: JsonElement): RawAppGroup {
-        val jsonObject = requireObject(groupRawJson)
+        val jsonObject = LegacyLineRuleMigration.upgrade(requireObject(groupRawJson))
         return RawAppGroup(
             activityIds = getStringIArray(jsonObject, "activityIds"),
             excludeActivityIds = getStringIArray(jsonObject, "excludeActivityIds"),
@@ -358,7 +358,8 @@ private class Parser {
             priorityTime = getLong(jsonObject, "priorityTime"),
             priorityActionMaximum = getInt(jsonObject, "priorityActionMaximum"),
             ignoreGlobalGroupMatch = getBoolean(jsonObject, "ignoreGlobalGroupMatch"),
-            hiddenChatNames = getStringIArray(jsonObject, "hiddenChatNames"),
+            parameters = at("parameters") { try { ParameterizedRules.readParameters(jsonObject["parameters"]) } catch (e: Exception) { fail(e.message ?: "Invalid parameters") } },
+            continuations = at("continuations") { try { ParameterizedRules.readContinuations(jsonObject["continuations"]) } catch (e: Exception) { fail(e.message ?: "Invalid continuations") } },
         )
     }
 
@@ -367,9 +368,7 @@ private class Parser {
             id = required(jsonObject, "id", getString(jsonObject, "id"), "a string"),
             name = getString(jsonObject, "name"),
             groups =
-                getFlexibleList(jsonObject, "groups", ::jsonToGroupRaw).distinctByIfAny { it.key }.map { group ->
-                    if (getString(jsonObject, "id") == LineHideRecipe.APP_ID) LineHideRecipe.migrate(group) else group
-                },
+                getFlexibleList(jsonObject, "groups", ::jsonToGroupRaw).distinctByIfAny { it.key },
         )
     }
 
