@@ -77,7 +77,7 @@ class PrivateSnapshotActivity : Activity() {
         setContentView(scroll)
         panel.addView(label("Private Snapshots",25f,textForeground,true))
         panel.addView(label("AutoAndroid  •  Private Cloudflare storage",12f,muted))
-        status=label("",13f,muted).apply { setTextIsSelectable(true) }
+        status=label(pairingPrefs.getString("lastUploadStatus","").orEmpty(),13f,muted).apply { setTextIsSelectable(true) }
         panel.addView(status,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         captureStatus=label("",12f,muted)
         panel.addView(captureStatus,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
@@ -175,7 +175,7 @@ class PrivateSnapshotActivity : Activity() {
                 paired=authorized; pairingChecked=true
                 pairingPrefs.edit().putBoolean("paired",authorized).apply()
                 if(authorized){pairingExpanded=false;pairingCode=null;pairingExpiry=0}
-                if(authorized && status.text.toString().startsWith("Copy the pairing code")) status.text=""
+                if(authorized && (status.text.toString().startsWith("Copy the pairing code") || status.text.toString().startsWith("Could not verify pairing"))) status.text=pairingPrefs.getString("lastUploadStatus","").orEmpty()
             } catch(e:CancellationException){throw e} catch(_:Exception){ pairingChecked=false; if(showMessage)status.text="Could not verify pairing. Check network and retry." }
             finally{checkingPairing=false;busy=false;refreshPairing()}
         }
@@ -291,6 +291,7 @@ class PrivateSnapshotActivity : Activity() {
                 val message=if(failed==0) "Upload complete: "+succeeded+" of "+batch.size+" snapshots sent." else "Upload finished: "+succeeded+" sent, "+failed+" failed. Failed snapshots remain on this device."
                 reload()
                 status.text=message
+                pairingPrefs.edit().putString("lastUploadStatus",message+" · "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(java.util.Date())).apply()
                 status.setTextColor(if(failed==0) (if(dark) Color.rgb(140,220,170) else Color.rgb(26,112,62)) else (if(dark) Color.rgb(255,195,116) else Color.rgb(146,76,10)))
             } finally {
                 busy=false

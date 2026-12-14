@@ -26,6 +26,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Test private snapshot Worker
         run: node --test cloudflare/private-snapshot-worker.test.mjs
+      - name: Test LINE hide recipe migration and selectors
+        run: ./gradlew :gkd-app:jvmTest --tests li.gkd.app.subscription.LineHideRecipeTest --no-configuration-cache
       - name: Restore permanent private signing key
         env:
           KEYSTORE_B64: ${{ secrets.AUTOANDROID_SIGNING_KEYSTORE_B64 }}

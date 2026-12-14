@@ -25,7 +25,10 @@ private constructor(
             for (rule in group.rules) {
                 for (original in rule.getAllSelectorStrings()) {
                     val source = LineHideRecipe.expand(group, original)
-                    if (source in selectors) continue
+                    if (source in selectors) {
+                        selectors[original] = selectors.getValue(source)
+                        continue
+                    }
                     val selector =
                         when (val result = Selector.compile(source)) {
                             is SelectorCompileResult.Success -> result.value
@@ -35,7 +38,10 @@ private constructor(
                                 )
                         }
                     when (val result = selector.validateType(typeModel)) {
-                        is SelectorTypeResult.Success -> selectors[source] = result.value
+                        is SelectorTypeResult.Success -> {
+                                selectors[source] = result.value
+                                selectors[original] = result.value
+                            }
                         is SelectorTypeResult.Failure ->
                             return failure(
                                 RuleValidationError.SelectorError(source, result.error.message),
