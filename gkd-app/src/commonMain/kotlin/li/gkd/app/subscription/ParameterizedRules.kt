@@ -64,8 +64,8 @@ object ParameterizedRules {
             require(link.from != link.to && link.timeoutMs in 100L..10000L) { "Invalid continuation duration or keys" }
             val from = group.rules.singleOrNull { it.key == link.from }
             val to = group.rules.singleOrNull { it.key == link.to }
-            require(from?.action == "clickNode" &&
-                (to?.action == "clickNode" || switchAppPackage(to?.action) != null)) {
+            require(from != null && to != null && from.action == "clickNode" &&
+                (to.action == "clickNode" || switchAppPackage(to.action) != null)) {
                 "Continuations require a clickNode source and clickNode or terminal switchApp target"
             }
             require(to.preKeys.isNullOrEmpty()) { "Use continuations or preKeys for a target, not both" }
