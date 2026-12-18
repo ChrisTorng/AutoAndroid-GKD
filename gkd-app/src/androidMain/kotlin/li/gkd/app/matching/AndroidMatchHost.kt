@@ -18,6 +18,8 @@ import kotlinx.coroutines.launch
 import li.gkd.app.META
 import li.gkd.app.data.subscription.SubscriptionState
 import li.gkd.app.matching.action.ActionPerformer
+import li.gkd.app.matching.action.performSwitchApp
+import li.gkd.app.subscription.ParameterizedRules
 import li.gkd.app.matching.diagnostics.MatchEventBatch
 import li.gkd.app.matching.diagnostics.MatchEventDrop
 import li.gkd.app.matching.diagnostics.MatchNodeProvenance
@@ -151,6 +153,16 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 val source = links.any { it.from == key }
                 val target = links.any { it.to == key }
                 continuationGate.clear()
+                val requestedAction = rule.parameters.action
+                if (requestedAction?.startsWith(ParameterizedRules.switchAppPrefix) == true) {
+                    val packageName = ParameterizedRules.switchAppPackage(requestedAction)
+                    if (appRule == null || !target || source || !rule.rawSubs.isLocal ||
+                        currentTopActivity.appId != appRule.appId || !node.isVisibleToUser || packageName == null
+                    ) {
+                        return ActionResult(requestedAction, false)
+                    }
+                    return performSwitchApp(requestedAction, packageName)
+                }
                 if (appRule != null && key != null && (source || target)) {
                     if (!rule.rawSubs.isLocal || currentTopActivity.appId != appRule.appId || !node.isClickable || !node.isVisibleToUser) {
                         return ActionResult("clickNode", false)

@@ -23,6 +23,13 @@ object ParameterizedRules {
     private val identifier = Regex("[A-Za-z_][A-Za-z0-9_]{0,63}")
     private val token = Regex("""\{\{(?:in:(text|desc|id|vid):([A-Za-z_][A-Za-z0-9_]*)|value:([A-Za-z_][A-Za-z0-9_]*))\}\}""")
 
+    const val switchAppPrefix = "switchApp:"
+    private val appPackage = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+
+    fun switchAppPackage(action: String?): String? =
+        action?.takeIf { it.startsWith(switchAppPrefix) }
+            ?.removePrefix(switchAppPrefix)?.takeIf { it.length <= 255 && appPackage.matches(it) }
+
     fun readParameters(element: JsonElement?): Map<String, RuleParameter>? =
         element?.let { SubscriptionJson.json.decodeFromJsonElement<Map<String, RuleParameter>>(it) }
 
@@ -46,11 +53,21 @@ object ParameterizedRules {
         }
         val links = group.continuations.orEmpty()
         require(links.size <= 32 && links.map { it.to }.distinct().size == links.size) { "Invalid continuation targets" }
+        group.rules.filter { it.action?.startsWith(switchAppPrefix) == true }.forEach { rule ->
+            require(switchAppPackage(rule.action) != null) { "Invalid switchApp package name" }
+            require(rule.key != null && links.any { it.to == rule.key } && links.none { it.from == rule.key }) {
+                "switchApp requires a terminal local continuation"
+            }
+            require(rule.position == null && rule.swipeArg == null) { "switchApp does not accept coordinates" }
+        }
         links.forEach { link ->
             require(link.from != link.to && link.timeoutMs in 100L..10000L) { "Invalid continuation duration or keys" }
             val from = group.rules.singleOrNull { it.key == link.from }
             val to = group.rules.singleOrNull { it.key == link.to }
-            require(from?.action == "clickNode" && to?.action == "clickNode") { "Continuations require explicit clickNode source and target" }
+            require(from?.action == "clickNode" &&
+                (to?.action == "clickNode" || switchAppPackage(to?.action) != null)) {
+                "Continuations require a clickNode source and clickNode or terminal switchApp target"
+            }
             require(to.preKeys.isNullOrEmpty()) { "Use continuations or preKeys for a target, not both" }
             require(!from.matches.isNullOrEmpty() && !to.matches.isNullOrEmpty()) { "Continuation steps require match selectors" }
         }

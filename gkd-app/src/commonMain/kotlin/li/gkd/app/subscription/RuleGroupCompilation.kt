@@ -25,6 +25,11 @@ private constructor(
                     return failure(RuleValidationError.SelectorError("parameters / continuations", e.message ?: "Invalid extension"))
                 }
             }
+            if (group is RawSubscription.RawGlobalGroup &&
+                group.rules.any { it.action?.startsWith(ParameterizedRules.switchAppPrefix) == true }
+            ) {
+                return failure(RuleValidationError.SelectorError("action", "switchApp requires a local app continuation"))
+            }
             val selectors = mutableMapOf<String, Selector>()
             val typeModel = createDefaultSelectorTypeModel()
             for (rule in group.rules) {
