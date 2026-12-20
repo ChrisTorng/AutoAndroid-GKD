@@ -9,3 +9,5 @@ expect fun requestPackageInstall(file: File): PlatformResult<Unit>
 expect fun openExternalUri(uri: String): PlatformResult<Unit>
 
 expect fun writeClipboardText(text: String)
+
+expect fun readClipboardText(): String?

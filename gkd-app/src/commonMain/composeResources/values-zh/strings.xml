@@ -1226,4 +1226,6 @@
     <string name="snapshot_node_property_quick_find">可快速查找</string>
     <string name="snapshot_node_expand">展开</string>
     <string name="snapshot_node_collapse">收起</string>
+    <string name="rule_replace_from_clipboard">从剪贴板替换</string>
+    <string name="rule_clipboard_text_required">剪贴板为空或不含文本</string>
 </resources>
