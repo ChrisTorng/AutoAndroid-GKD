@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import li.gkd.app.apkhandoff.AndroidApkHandoff
+import li.gkd.app.apkhandoff.ApkHandoffConsent
 import li.gkd.app.appScope
 import li.gkd.app.logging.LogUtils
 import li.gkd.app.matching.AndroidAutomationSession
@@ -90,6 +92,8 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
         }
     }
 
+    private val apkHandoff by lazy { AndroidApkHandoff(this) }
+
     override val matchHost by lazy { AndroidMatchHost(this) }
     override val subscribedEventTypes: Int?
         get() = serviceInfo?.eventTypes
@@ -97,7 +101,9 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     override fun onInterrupt() {}
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (connected) matchHost.onA11yEvent(event)
+        if (!connected) return
+        if (event != null && ApkHandoffConsent.enabled.value) apkHandoff.observe(event)
+        matchHost.onA11yEvent(event)
     }
 
     private var tempShutdownFlag = false
