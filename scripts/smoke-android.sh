@@ -60,6 +60,8 @@ adb shell am force-stop "$PKG"
 adb shell input keyevent KEYCODE_HOME
 SNAPSHOT_TILE="$PKG/li.gkd.app.privatesnapshot.PrivateSnapshotReviewTile"
 adb shell cmd statusbar add-tile "$SNAPSHOT_TILE"
+adb shell cmd statusbar expand-settings
+sleep 2
 adb shell cmd statusbar click-tile "$SNAPSHOT_TILE"
 sleep 3
 dump_ui

@@ -1240,4 +1240,5 @@
     <string name="apk_handoff_stopped">APK handoff stopped because the expected app, screen or fresh file could not be verified</string>
     <string name="apk_handoff_opened">Opened the new APK. Review the Android prompt yourself</string>
     <string name="private_snapshots_home">Home</string>
+    <string name="private_snapshots_home_uploading">Wait for the snapshot upload to finish before leaving</string>
 </resources>

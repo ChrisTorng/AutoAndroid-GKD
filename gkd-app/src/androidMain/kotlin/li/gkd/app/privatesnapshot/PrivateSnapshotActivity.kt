@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.core.net.toUri
 import li.gkd.app.MainActivity
 import li.gkd.app.resources.*
 import android.os.PersistableBundle
@@ -89,11 +90,12 @@ class PrivateSnapshotActivity : Activity() {
             minimumHeight = dp(48)
             setTextColor(accent)
             setOnClickListener {
-                startActivity(Intent(this@PrivateSnapshotActivity, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                })
-                // A queued upload still owns this activity scope; don't cancel it for navigation.
-                if (!uploading) finish()
+                if (uploading) {
+                    Toast.makeText(this@PrivateSnapshotActivity, Res.string.private_snapshots_home_uploading.getSync(), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                startActivity(Intent(Intent.ACTION_VIEW, "gkd://page?tab=0".toUri(), this@PrivateSnapshotActivity, MainActivity::class.java))
+                finish()
             }
         }, LinearLayout.LayoutParams(-2, -2))
         panel.addView(header)

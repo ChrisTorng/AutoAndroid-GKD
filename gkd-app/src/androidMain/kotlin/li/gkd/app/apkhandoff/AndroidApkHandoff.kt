@@ -257,7 +257,7 @@ private class UiTree private constructor(private val nodes: List<Item>) {
                     it.id == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ||
                         it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
                 },
-                hasMore = recycler.actionList.any {
+                hasMore = recycler.isScrollable || recycler.actionList.any {
                     it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ||
                         it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
                 },
