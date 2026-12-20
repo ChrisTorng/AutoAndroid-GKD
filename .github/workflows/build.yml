@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: autoandroid-signed-${{ github.ref }}
@@ -27,7 +28,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v6
       - name: Test rule clipboard replacement
-        run: ./gradlew :gkd-app:jvmTest --tests li.gkd.app.subscription.ClipboardRuleReplacementTest --no-configuration-cache
+        run: ./gradlew :gkd-app:jvmTest --tests li.gkd.app.subscription.ClipboardRuleReplacementTest --tests li.gkd.app.apkhandoff.ApkHandoffPolicyTest :gkd-android:compileGkdDebugKotlin --no-configuration-cache
 
   apk:
     if: github.ref == 'refs/heads/autoandroid' || github.ref == 'refs/heads/fix/offline-baseline' || github.ref == 'refs/heads/feature/private-snapshots'
@@ -43,7 +44,7 @@ jobs:
       - name: Test private snapshot Worker
         run: node --test cloudflare/private-snapshot-worker.test.mjs
       - name: Test parameterized rule migration, selectors and continuations
-        run: ./gradlew :gkd-app:jvmTest --tests li.gkd.app.subscription.ParameterizedRulesTest --tests li.gkd.app.subscription.ClipboardRuleReplacementTest --no-configuration-cache
+        run: ./gradlew :gkd-app:jvmTest --tests li.gkd.app.subscription.ParameterizedRulesTest --tests li.gkd.app.subscription.ClipboardRuleReplacementTest --tests li.gkd.app.apkhandoff.ApkHandoffPolicyTest --no-configuration-cache
       - name: Restore permanent private signing key
         env:
           KEYSTORE_B64: ${{ secrets.AUTOANDROID_SIGNING_KEYSTORE_B64 }}
@@ -102,6 +103,19 @@ jobs:
           fi
           "$tools/aapt" dump xmltree dist/AutoAndroid-signed.apk AndroidManifest.xml > dist/manifest.txt
           sha256sum dist/AutoAndroid-signed.apk > dist/SHA256SUMS.txt
+      - name: Download the previous successful signed APK for upgrade smoke
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_SHA: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREVIOUS_RUN=$(gh run list --workflow build.yml --commit "$PREVIOUS_SHA" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -n "$PREVIOUS_RUN" ]]; then
+            gh run download "$PREVIOUS_RUN" --name AutoAndroid-signed --dir "$RUNNER_TEMP/autoandroid-previous" ||
+              echo "::warning::Unable to retrieve the previous artifact; running clean-launch smoke instead."
+          fi
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -114,7 +128,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: bash scripts/smoke-android.sh dist/AutoAndroid-signed.apk
+          script: bash scripts/smoke-android.sh dist/AutoAndroid-signed.apk "$RUNNER_TEMP/autoandroid-previous/AutoAndroid-signed.apk"
       - uses: actions/upload-artifact@v7
         with:
           name: AutoAndroid-signed

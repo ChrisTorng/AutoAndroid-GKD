@@ -4,6 +4,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import androidx.core.net.toUri
+import li.gkd.app.MainActivity
+import li.gkd.app.resources.*
 import android.os.PersistableBundle
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -75,7 +79,26 @@ class PrivateSnapshotActivity : Activity() {
         panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(16)); setBackgroundColor(if(dark) Color.rgb(20,23,28) else Color.rgb(242,245,249)) }
         val scroll=ScrollView(this).apply { addView(panel); isFillViewport=true }
         setContentView(scroll)
-        panel.addView(label("Private Snapshots",25f,textForeground,true))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(label("Private Snapshots", 25f, textForeground, true), LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(Button(this).apply {
+            text = Res.string.private_snapshots_home.getSync()
+            isAllCaps = false
+            minimumHeight = dp(48)
+            setTextColor(accent)
+            setOnClickListener {
+                if (uploading) {
+                    Toast.makeText(this@PrivateSnapshotActivity, Res.string.private_snapshots_home_uploading.getSync(), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                startActivity(Intent(Intent.ACTION_VIEW, "gkd://page?tab=0".toUri(), this@PrivateSnapshotActivity, MainActivity::class.java))
+                finish()
+            }
+        }, LinearLayout.LayoutParams(-2, -2))
+        panel.addView(header)
         panel.addView(label("AutoAndroid  •  Private Cloudflare storage",12f,muted))
         status=label(pairingPrefs.getString("lastUploadStatus","").orEmpty(),13f,muted).apply { setTextIsSelectable(true) }
         panel.addView(status,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
