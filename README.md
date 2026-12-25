@@ -1,5 +1,9 @@
 # gkd
 
+<img src="docs/project-preview.webp" width="360" alt="Project preview" />
+
+GKD 上游進階設定範例（[原始截圖](https://e.gkd.li/b216b703-d3de-4798-81ba-29e0ae63264f)）。
+
 <p align="center">
 <a href="https://gkd.li/"><img src="https://e.gkd.li/2a0a7787-f2dd-4529-a885-93f3b8c857c3" alt="GKD.LI" width="40%" /></a>
 </p>
