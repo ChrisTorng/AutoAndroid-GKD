@@ -2,6 +2,9 @@ package li.gkd.app.ui.subscription
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalTextStyle
@@ -9,9 +12,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +56,8 @@ fun UpsertRuleGroupPage(
         val text = draft ?: data.initialText
         val missingGroup = vm.isEdit && data.initialGroup == null
         val inputInsets: Modifier = inputInsets()
+        val parameterSource = remember(text) { parameterDraft(text) }
+        var editSource by remember(data.initialGroup) { mutableStateOf(parameterSource == null) }
 
         GkEditor(
             EditorSession(
@@ -63,6 +72,15 @@ fun UpsertRuleGroupPage(
             hideIme = host::hideIme,
             actions = vm.editorActions,
         ) { paddingValues ->
+            Column(modifier = Modifier.scaffoldPadding(paddingValues).fillMaxSize().then(inputInsets)) {
+                if (parameterSource != null) {
+                    TextButton(onClick = { editSource = !editSource }) {
+                        Text(if(editSource) "Settings" else "Edit rule")
+                    }
+                }
+                if (!editSource && parameterSource != null) {
+                    ParameterizedRuleSettings(parameterSource, vm::setDraft, Modifier.weight(1f).padding(16.dp))
+                } else {
             val textColors =
                 TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent,
@@ -70,12 +88,12 @@ fun UpsertRuleGroupPage(
                     errorIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent,
                 )
-            Box(modifier = Modifier.scaffoldPadding(paddingValues).fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 CompositionLocalProvider(
                     LocalTextStyle provides MaterialTheme.typography.bodyLarge,
                 ) {
                     val modifier =
-                        Modifier.autoFocus(immediateFocus = true).fillMaxSize().then(inputInsets)
+                        Modifier.autoFocus(immediateFocus = true).fillMaxSize()
                     TextField(
                         value = text,
                         onValueChange = vm::setDraft,
@@ -116,6 +134,8 @@ fun UpsertRuleGroupPage(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.tertiary,
                     )
+                }
+            }
                 }
             }
         }

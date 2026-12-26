@@ -327,7 +327,7 @@ private class Parser {
     }
 
     fun jsonToGroupRaw(groupRawJson: JsonElement): RawAppGroup {
-        val jsonObject = requireObject(groupRawJson)
+        val jsonObject = LegacyLineRuleMigration.upgrade(requireObject(groupRawJson))
         return RawAppGroup(
             activityIds = getStringIArray(jsonObject, "activityIds"),
             excludeActivityIds = getStringIArray(jsonObject, "excludeActivityIds"),
@@ -358,6 +358,8 @@ private class Parser {
             priorityTime = getLong(jsonObject, "priorityTime"),
             priorityActionMaximum = getInt(jsonObject, "priorityActionMaximum"),
             ignoreGlobalGroupMatch = getBoolean(jsonObject, "ignoreGlobalGroupMatch"),
+            parameters = at("parameters") { try { ParameterizedRules.readParameters(jsonObject["parameters"]) } catch (e: Exception) { fail(e.message ?: "Invalid parameters") } },
+            continuations = at("continuations") { try { ParameterizedRules.readContinuations(jsonObject["continuations"]) } catch (e: Exception) { fail(e.message ?: "Invalid continuations") } },
         )
     }
 

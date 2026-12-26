@@ -25,3 +25,9 @@ actual fun openExternalUri(uri: String): PlatformResult<Unit> {
 actual fun writeClipboardText(text: String) {
     Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
 }
+
+actual fun readClipboardText(): String? {
+    val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+    val textFlavor = java.awt.datatransfer.DataFlavor.stringFlavor
+    return if (clipboard.isDataFlavorAvailable(textFlavor)) clipboard.getData(textFlavor) as? String else null
+}
