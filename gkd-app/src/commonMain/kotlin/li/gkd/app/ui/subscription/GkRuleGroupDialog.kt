@@ -231,6 +231,12 @@ fun GkRuleGroupDialog(
                         onClick = onReplaceFromClipboard,
                     )
                 }
+                GkIconButton(
+                    imageVector = GkIcons.ContentCopy,
+                    contentDescription = stringResource(Res.string.text_copy),
+                    modifier = Modifier.size(48.dp),
+                    onClick = { copyText(group.cacheStr) },
+                )
             }
             Box {
                 GkIconButton(
