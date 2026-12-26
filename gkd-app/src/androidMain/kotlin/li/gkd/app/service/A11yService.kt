@@ -92,6 +92,7 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
         }
     }
 
+    internal val operationRecorder = li.gkd.app.privatesnapshot.OperationRecorder(this)
     private val apkHandoff by lazy { AndroidApkHandoff(this) }
 
     override val matchHost by lazy { AndroidMatchHost(this) }
@@ -102,6 +103,7 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (!connected) return
+        if (event != null) operationRecorder.observe(event)
         if (event != null && ApkHandoffConsent.enabled.value) apkHandoff.observe(event)
         matchHost.onA11yEvent(event)
     }
@@ -241,6 +243,7 @@ abstract class A11yService : AccessibilityService(), AndroidAutomationSession {
     }
 
     override fun onDestroy() {
+        operationRecorder.stop()
         lifecycleHooks.dispatchDestroyed()
         super.onDestroy()
         if (connected) {

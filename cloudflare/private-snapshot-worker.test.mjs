@@ -31,6 +31,11 @@ test("approval is required, upload private, bounded retention, device-scoped del
   await env.SNAPSHOTS.put("device:"+a.deviceId,pending.digest);
   await env.SNAPSHOTS.delete("pending:"+code);
   assert.equal((await (await request("/api/status",a)).json()).authorized,true);
+  const recording={...snapshot,recordingId:"session",part:1,parts:2,events:[
+    {ms:10,kind:"click",pkg:"app.a"},{ms:90,kind:"window",pkg:"app.b"}
+  ]};
+  const receipt=await (await request("/api/upload",{...a,snapshot:recording})).json();
+  assert.deepEqual(JSON.parse(data.get("snapshot:"+receipt.snapshotId).value).snapshot,recording);
   const upload=await request("/api/upload",{...a,snapshot});
   assert.equal(upload.status,200);
   assert.equal(upload.headers.get("cache-control"),"no-store");

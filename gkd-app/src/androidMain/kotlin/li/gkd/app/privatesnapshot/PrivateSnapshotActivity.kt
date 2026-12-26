@@ -106,6 +106,15 @@ class PrivateSnapshotActivity : Activity() {
         panel.addView(captureStatus,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         uploadProgress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { visibility=View.GONE }
         panel.addView(uploadProgress,LinearLayout.LayoutParams(-1,dp(8)).apply { bottomMargin=dp(8) })
+        val recording=section()
+        recording.addView(label("Records actions and visible UI text across apps locally. Tap Stop to finish, hold it to switch sides. Stops on lock or after 10 minutes. Review before uploading.",12f,muted))
+        action(recording,"Record actions / Stop") {
+            val recorder=li.gkd.app.service.A11yService.instance?.operationRecorder
+            if(recorder==null) status.text="Enable AutoAndroid accessibility first."
+            else if(recorder.running) recorder.stop()
+            else if(recorder.start()) finish()
+            else status.text="Unable to start recording."
+        }
         val deviceCard=section()
         pairingSummary=label("",14f,accent,true)
         deviceCard.addView(pairingSummary)
@@ -246,6 +255,14 @@ class PrivateSnapshotActivity : Activity() {
             val nodes=d.optJSONArray("nodes")?:JSONArray()
             buildString {
                 append(d.optString("appId")).append(" — ").append(nodes.length()).append(" nodes; page ").append(previewPage+1).append("/").append(maxOf(1,(nodes.length()+pageSize-1)/pageSize)).append("\n")
+                d.optJSONArray("events")?.let { events ->
+                    for(j in 0 until events.length()){
+                        val e=events.getJSONObject(j)
+                        append(e.optLong("ms")).append(" ms ").append(e.optString("kind")).append(" ").append(e.optString("pkg")).append(" ").append(e.optString("id")).append(" ").append(e.optString("bounds"))
+                        if(e.has("offset")) append(" part ").append(e.optInt("part")).append(" nodes @").append(e.optInt("offset")).append(" ").append(e.optInt("count")).append("/").append(e.optInt("total"))
+                        append("\n")
+                    }
+                }
                 val uploaded=f?.let{uploads.getString(it.name,null)}
                 if(uploaded!=null)append("Remote snapshot: ").append(uploaded).append("\n")
                 for(i in previewPage*pageSize until minOf(nodes.length(),(previewPage+1)*pageSize)){
