@@ -28,3 +28,8 @@ actual fun openExternalUri(uri: String): PlatformResult<Unit> {
 actual fun writeClipboardText(text: String) {
     app.clipboardManager.setPrimaryClip(ClipData.newPlainText(app.packageName, text))
 }
+
+actual fun readClipboardText(): String? {
+    val clip = app.clipboardManager.primaryClip ?: return null
+    return if (clip.itemCount > 0) clip.getItemAt(0).text?.toString() else null
+}

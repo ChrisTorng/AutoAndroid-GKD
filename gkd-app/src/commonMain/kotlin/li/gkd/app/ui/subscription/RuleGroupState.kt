@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import li.gkd.app.model.ExcludeData
+import li.gkd.app.platform.readClipboardText
 import li.gkd.app.record.TriggerSummary
 import li.gkd.app.record.summarizeTriggers
 import li.gkd.app.resources.*
@@ -21,6 +22,8 @@ import li.gkd.app.rule.RuleGroupTarget
 import li.gkd.app.state.Loadable
 import li.gkd.app.subscription.RawSubscription
 import li.gkd.app.subscription.SubscriptionRepository
+import li.gkd.app.subscription.SubscriptionEditResult
+import li.gkd.app.subscription.replaceGroupFromClipboard
 import li.gkd.app.ui.component.DialogRequests
 import li.gkd.app.ui.component.GkRetainedSheet
 import li.gkd.app.ui.component.SheetRequest
@@ -36,6 +39,7 @@ import li.gkd.app.util.ToastUtils
 import li.gkd.db.Db
 import li.gkd.db.RuleTriggerStats
 import li.gkd.db.SubsGlobalGroupConfig
+import org.jetbrains.compose.resources.getString
 
 private data class RuleSheetSnapshot(
     val target: RuleGroupTarget,
@@ -238,6 +242,25 @@ class RuleGroupState(
                         ),
                     )
                 },
+                onReplaceFromClipboard = if (showSubs.isLocal) {
+                    {
+                        scope.launchUi {
+                            val text = readClipboardText()
+                            if (text.isNullOrBlank()) {
+                                ToastUtils.show(getString(Res.string.rule_clipboard_text_required))
+                            } else {
+                                when (val result = SubscriptionRepository.editSubscription(showSubs.id) { current ->
+                                    current.replaceGroupFromClipboard(showGroupState.appId, showGroup, text)
+                                }) {
+                                    is SubscriptionEditResult.Rejected -> ToastUtils.show(result.errorMessage.resolve())
+                                    is SubscriptionEditResult.Success -> ToastUtils.show(
+                                        getString(if (result.value) Res.string.update_success else Res.string.rule_content_unchanged),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else null,
                 onClickEditExclude = {
                     openExcludeEditor(showGroupState, dismiss, navigator)
                 },

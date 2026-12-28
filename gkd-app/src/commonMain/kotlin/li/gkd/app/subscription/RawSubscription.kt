@@ -414,6 +414,8 @@ data class RawSubscription(
         override val versionCode: IntegerMatcher?,
         override val versionName: StringMatcher?,
         val ignoreGlobalGroupMatch: Boolean?,
+        val parameters: Map<String, RuleParameter>? = null,
+        val continuations: List<RuleContinuation>? = null,
     ) : RawGroupProps, RawAppRuleProps {
         override val compilation by lazy { RuleGroupCompilation.compile(this) }
         override val allExampleUrls by lazy {

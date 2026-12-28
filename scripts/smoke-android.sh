@@ -3,6 +3,10 @@ set -euo pipefail
 APK="$1"
 PKG=tw.idv.christorng.autoandroid
 COMPONENT="$PKG/li.gkd.app.MainActivity"
+if [[ -s "${2:-}" ]]; then
+  echo "Install the previous signed build before testing the in-place APK update"
+  adb install "$2"
+fi
 adb install -r "$APK"
 adb shell input keyevent 82
 adb logcat -c
@@ -50,3 +54,26 @@ adb logcat -d -v threadtime > dist/smoke-logcat.txt
 if grep -E 'UncaughtExceptionHandler|Permission denied \(missing INTERNET permission\?\)' dist/smoke-logcat.txt; then
   exit 1
 fi
+
+# Verify the real Private Snapshots Quick Settings entry with no MainActivity back stack.
+adb shell am force-stop "$PKG"
+adb shell input keyevent KEYCODE_HOME
+SNAPSHOT_TILE="$PKG/li.gkd.app.privatesnapshot.PrivateSnapshotReviewTile"
+adb shell cmd statusbar add-tile "$SNAPSHOT_TILE"
+adb shell cmd statusbar expand-settings
+sleep 2
+adb shell cmd statusbar click-tile "$SNAPSHOT_TILE"
+sleep 3
+dump_ui
+grep -q 'Private Snapshots' /tmp/autoandroid-smoke.xml
+python3 - <<'PY'
+import re, xml.etree.ElementTree as ET, subprocess
+matches = [n for n in ET.parse('/tmp/autoandroid-smoke.xml').iter('node')
+           if n.get('text') == 'Home' and n.get('clickable') == 'true']
+assert len(matches) == 1, "Missing or ambiguous Private Snapshots Home button"
+x1, y1, x2, y2 = map(int, re.findall(r'\d+', matches[0].attrib['bounds']))
+subprocess.check_call(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)])
+PY
+sleep 3
+check_home
+adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F "$COMPONENT"

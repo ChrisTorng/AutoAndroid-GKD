@@ -1226,4 +1226,12 @@
     <string name="snapshot_node_property_quick_find">可快速查找</string>
     <string name="snapshot_node_expand">展开</string>
     <string name="snapshot_node_collapse">收起</string>
+    <string name="rule_replace_from_clipboard">从剪贴板替换</string>
+    <string name="rule_clipboard_text_required">剪贴板为空或不含文本</string>
+    <string name="apk_handoff_prepare">自動交接 ChatGPT APK</string>
+    <string name="apk_handoff_description">點開 APK 附件後，自動下載並用 Samsung 我的檔案（英文介面）開啟。Android 確認提示由你自己操作</string>
+    <string name="apk_handoff_stopped">無法確認預期的應用程式、畫面或新檔案，已停止 APK 交接</string>
+    <string name="apk_handoff_opened">已開啟新的 APK，請自行檢查 Android 提示</string>
+    <string name="private_snapshots_home">首頁</string>
+    <string name="private_snapshots_home_uploading">請等快照上傳完成再離開</string>
 </resources>

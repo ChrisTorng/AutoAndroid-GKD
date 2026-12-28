@@ -23,6 +23,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import li.gkd.app.apkhandoff.ApkHandoffConsent
 import li.gkd.app.network.AppLinks
 import li.gkd.app.resources.*
 import li.gkd.app.settings.GithubCookieStore
@@ -132,6 +133,15 @@ fun AdvancedPage(
                 title = stringResource(Res.string.advanced_logs_diagnostics),
                 onClick = { mainVm.navigator.navigate(MatchDebugRoute) },
             )
+            if (ApkHandoffConsent.available) {
+                val handoffEnabled by ApkHandoffConsent.enabled.collectAsStateWithLifecycle()
+                GkTextSwitch(
+                    title = stringResource(Res.string.apk_handoff_prepare),
+                    subtitle = stringResource(Res.string.apk_handoff_description),
+                    checked = handoffEnabled,
+                    onCheckedChange = ApkHandoffConsent::setEnabled,
+                )
+            }
             AdvancedSectionTitle(stringResource(Res.string.advanced_snapshot_capture))
             GkSettingItem(
                 title = stringResource(Res.string.snapshot_records),

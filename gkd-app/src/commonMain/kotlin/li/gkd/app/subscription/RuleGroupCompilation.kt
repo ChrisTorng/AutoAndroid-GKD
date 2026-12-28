@@ -20,11 +20,27 @@ private constructor(
 
     companion object {
         fun compile(group: RawSubscription.RawGroupProps): RuleGroupCompilation {
+            if (group is RawSubscription.RawAppGroup) {
+                try { ParameterizedRules.validate(group) } catch (e: Exception) {
+                    return failure(RuleValidationError.SelectorError("parameters / continuations", e.message ?: "Invalid extension"))
+                }
+            }
+            if (group is RawSubscription.RawGlobalGroup &&
+                group.rules.any { it.action?.startsWith(ParameterizedRules.switchAppPrefix) == true }
+            ) {
+                return failure(RuleValidationError.SelectorError("action", "switchApp requires a local app continuation"))
+            }
             val selectors = mutableMapOf<String, Selector>()
             val typeModel = createDefaultSelectorTypeModel()
             for (rule in group.rules) {
-                for (source in rule.getAllSelectorStrings()) {
-                    if (source in selectors) continue
+                for (original in rule.getAllSelectorStrings()) {
+                    val source = try { ParameterizedRules.expand(group, original) } catch (e: Exception) {
+                        return failure(RuleValidationError.SelectorError(original, e.message ?: "Invalid parameter reference"))
+                    }
+                    if (source in selectors) {
+                        selectors[original] = selectors.getValue(source)
+                        continue
+                    }
                     val selector =
                         when (val result = Selector.compile(source)) {
                             is SelectorCompileResult.Success -> result.value
@@ -34,7 +50,10 @@ private constructor(
                                 )
                         }
                     when (val result = selector.validateType(typeModel)) {
-                        is SelectorTypeResult.Success -> selectors[source] = result.value
+                        is SelectorTypeResult.Success -> {
+                                selectors[source] = result.value
+                                selectors[original] = result.value
+                            }
                         is SelectorTypeResult.Failure ->
                             return failure(
                                 RuleValidationError.SelectorError(source, result.error.message),

@@ -18,6 +18,8 @@ import kotlinx.coroutines.launch
 import li.gkd.app.META
 import li.gkd.app.data.subscription.SubscriptionState
 import li.gkd.app.matching.action.ActionPerformer
+import li.gkd.app.matching.action.performSwitchApp
+import li.gkd.app.subscription.ParameterizedRules
 import li.gkd.app.matching.diagnostics.MatchEventBatch
 import li.gkd.app.matching.diagnostics.MatchEventDrop
 import li.gkd.app.matching.diagnostics.MatchNodeProvenance
@@ -100,6 +102,15 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             diagnostics = MatchingRuntime.coordinator.diagnostics,
             nodeReader = MatchingRuntime.nodeReader,
         )
+    private val continuationGate = RuleContinuationGate()
+
+    private fun permitsContinuation(rule: ResolvedRule): Boolean {
+        val appRule = rule as? AppRule ?: return true
+        val link = appRule.group.continuations.orEmpty().firstOrNull { it.to == rule.key } ?: return true
+        return rule.rawSubs.isLocal && currentTopActivity.appId == appRule.appId &&
+            continuationGate.permits(appRule.appId, rule.rawSubs.id, appRule.group, link, appChangeTime, monotonicTimeMillis())
+    }
+
     private val queryNodes =
         object : RuleQueryNodes<AccessibilityNodeInfo> {
             override suspend fun root() =
@@ -123,7 +134,8 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
                 }
 
             override suspend fun match(rule: ResolvedRule, node: AccessibilityNodeInfo) =
-                MatchingRuntime.nodeReader.query {
+                if (!permitsContinuation(rule)) null
+                else MatchingRuntime.nodeReader.query {
                     a11yContext.queryRule(rule, node, coordinator.diagnostics)
                 }
 
@@ -133,6 +145,33 @@ class AndroidMatchHost(private val service: AndroidAutomationSession) {
             ): ActionResult {
                 if (!isActionContextCurrent(node)) {
                     throw CancellationException("action_window_changed")
+                }
+                if (!permitsContinuation(rule)) return ActionResult("clickNode", false)
+                val appRule = rule as? AppRule
+                val links = appRule?.group?.continuations.orEmpty()
+                val key = rule.key
+                val source = links.any { it.from == key }
+                val target = links.any { it.to == key }
+                continuationGate.clear()
+                val requestedAction = rule.parameters.action
+                if (requestedAction?.startsWith(ParameterizedRules.switchAppPrefix) == true) {
+                    val packageName = ParameterizedRules.switchAppPackage(requestedAction)
+                    if (appRule == null || !target || source || !rule.rawSubs.isLocal ||
+                        currentTopActivity.appId != appRule.appId || !node.isVisibleToUser || packageName == null
+                    ) {
+                        return ActionResult(requestedAction, false)
+                    }
+                    return performSwitchApp(requestedAction, packageName)
+                }
+                if (appRule != null && key != null && (source || target)) {
+                    if (!rule.rawSubs.isLocal || currentTopActivity.appId != appRule.appId || !node.isClickable || !node.isVisibleToUser) {
+                        return ActionResult("clickNode", false)
+                    }
+                    // Synchronous accessibility acknowledgement is independent of page invalidation.
+                    val epoch = appChangeTime
+                    val clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    if (clicked && source) continuationGate.record(appRule.appId, rule.rawSubs.id, appRule.group, key, epoch, monotonicTimeMillis())
+                    return ActionResult("clickNode", clicked)
                 }
                 return ActionPerformer.getAction(
                         rule.parameters.action

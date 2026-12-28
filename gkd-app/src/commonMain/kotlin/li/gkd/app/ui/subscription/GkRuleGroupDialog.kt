@@ -89,6 +89,7 @@ fun GkRuleGroupDialog(
     excludeAppId: String?,
     onDismissRequest: () -> Unit,
     onClickEdit: () -> Unit = {},
+    onReplaceFromClipboard: (() -> Unit)? = null,
     onClickEditExclude: () -> Unit,
     control: RuleControlState?,
     triggerStats: Loadable<TriggerSummary>,
@@ -221,6 +222,20 @@ fun GkRuleGroupDialog(
                     contentDescription = stringResource(Res.string.rule_edit),
                     modifier = Modifier.size(48.dp),
                     onClick = onClickEdit,
+                )
+                if (onReplaceFromClipboard != null) {
+                    GkIconButton(
+                        imageVector = GkIcons.ContentPaste,
+                        contentDescription = stringResource(Res.string.rule_replace_from_clipboard),
+                        modifier = Modifier.size(48.dp),
+                        onClick = onReplaceFromClipboard,
+                    )
+                }
+                GkIconButton(
+                    imageVector = GkIcons.ContentCopy,
+                    contentDescription = stringResource(Res.string.text_copy),
+                    modifier = Modifier.size(48.dp),
+                    onClick = { copyText(group.cacheStr) },
                 )
             }
             Box {
