@@ -40,7 +40,7 @@ internal class OperationRecorder(private val service: A11yService) {
     val running get() = active != null
     private val wm get() = requireNotNull(service.getSystemService(WindowManager::class.java))
     private fun locked() = service.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
-    private fun allowed(pkg: String) = pkg.isNotBlank() && pkg != service.packageName && pkg != "com.android.systemui"
+    private fun allowed(pkg: String) = pkg.isNotBlank() && pkg != service.packageName && pkg != "com.android.systemui" && pkg != "com.azure.authenticator"
 
     fun start(): Boolean {
         if (running || locked()) return false

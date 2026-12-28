@@ -115,6 +115,10 @@ class PrivateSnapshotActivity : Activity() {
             else if(recorder.start()) finish()
             else status.text="Unable to start recording."
         }
+        val notificationRules = section()
+        action(notificationRules, "Notification rules") {
+            startActivity(Intent(this, li.gkd.app.notificationrules.NotificationRulesActivity::class.java))
+        }
         val deviceCard=section()
         pairingSummary=label("",14f,accent,true)
         deviceCard.addView(pairingSummary)

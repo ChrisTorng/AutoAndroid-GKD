@@ -44,7 +44,7 @@ jobs:
       - name: Test private snapshot Worker
         run: node --test cloudflare/private-snapshot-worker.test.mjs
       - name: Test parameterized rule migration, selectors and continuations
-        run: ./gradlew :gkd-app:jvmTest --tests li.gkd.app.subscription.ParameterizedRulesTest --tests li.gkd.app.subscription.ClipboardRuleReplacementTest --tests li.gkd.app.apkhandoff.ApkHandoffPolicyTest --no-configuration-cache
+        run: ./gradlew :gkd-app:jvmTest --tests li.gkd.app.subscription.ParameterizedRulesTest --tests li.gkd.app.subscription.ClipboardRuleReplacementTest --tests li.gkd.app.apkhandoff.ApkHandoffPolicyTest --tests li.gkd.app.notificationrules.NotificationOpenRuleTest --no-configuration-cache
       - name: Restore permanent private signing key
         env:
           KEYSTORE_B64: ${{ secrets.AUTOANDROID_SIGNING_KEYSTORE_B64 }}
@@ -134,7 +134,7 @@ jobs:
           name: AutoAndroid-signed
           path: dist/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/autoandroid.p12"
